@@ -72,6 +72,23 @@ The example notebooks have additional dependencies for data and plotting, such a
 pip install humancompatible-train[examples]
 ```
 
+### Certificates of global optimality for small problems
+
+The algorithms of the toolkit are local methods. For networks with one hidden layer and a few parameters, the subpackage `humancompatible.train.certify` computes checked lower and upper bounds on the global minimum of a constrained training problem, with a certificate that can be stored and checked separately, and reports how far a trained model is from the global minimum. It takes the output of the dual optimizers of the toolkit (a model and its dual variables) or of a global solver such as IbexOpt or MAiNGO (a point and a claimed lower bound):
+
+```python
+from humancompatible.train.certify import certify
+
+report = certify(problem, model=model, duals=dual_optimizer.duals)
+print(report)
+```
+
+See the [README of the subpackage](src/humancompatible/train/certify/README.md), `examples/certify_training.py` and the notebooks `examples/certify_training.ipynb`, which shows the two calls to `certify`, and `examples/certify_global_solvers.ipynb`, which compares the search with IbexOpt and MAiNGO. The notebooks `examples/universal_FixedArityFunction.ipynb`, `universal_psatz.ipynb`, `universal_wpsatz.ipynb` and `universal_complexity.ipynb` treat the universal terms of the Positivstellensätze of Kim et al. (arXiv:2609.08736), which the modules of `humancompatible.train.certify.universal` build, measure and evaluate. The notebooks `examples/lyapunov_example1_smooth_regional.ipynb`, `lyapunov_example2_relu_feedback.ipynb` and `lyapunov_example3_discontinuous.ipynb` check the three examples of the paper *Algebraic Certificates for Nonpolynomial and Nondifferentiable Lyapunov Inequalities via the Weak Axiomatic Positivstellensatz* of Kim, Gehret and Mareček, in which such certificates are written out for Lyapunov functions; they need NumPy, SciPy, mpmath and Matplotlib only. SciPy and python-flint are used when present, and SymPy by the universal terms:
+
+```
+pip install humancompatible-train[certify]
+```
+
 ## Extending the toolkit
 
 **To add a new algorithm**, you can subclass the PyTorch ```Optimizer``` class and proceed following the API guideline presented above.

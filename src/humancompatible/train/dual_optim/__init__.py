@@ -3,3 +3,4 @@ from .ialm import iALM
 from .pbm import PBM
 from .nupi import nuPI
 from .moreau import MoreauEnvelope
+from .nonopt import NonOpt

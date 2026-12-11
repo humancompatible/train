@@ -26,6 +26,7 @@ We implement several first-order Lagrangian-based methods for constrained optimi
    Basic usage: Fairness <tutorials/basic_usage>
    Handling inequality constraints <tutorials/inequality_constraints>
    Tips and Tricks <tutorials/tips>
+   Certificates of global optimality <tutorials/certify>
 
 .. toctree::
    :caption: API reference
@@ -33,3 +34,4 @@ We implement several first-order Lagrangian-based methods for constrained optimi
 
    Dual Optimizers <api_reference/dual_optimizers>
    Utils <api_reference/utils>
+   Certificates <api_reference/certify>
