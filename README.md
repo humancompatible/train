@@ -72,6 +72,23 @@ The example notebooks have additional dependencies for data and plotting, such a
 pip install humancompatible-train[examples]
 ```
 
+### Certificates of global optimality for small problems
+
+The algorithms of the toolkit are local methods. For networks with one hidden layer and a few parameters, the subpackage `humancompatible.train.certify` computes checked lower and upper bounds on the global minimum of a constrained training problem, with a certificate that can be stored and checked separately, and reports how far a trained model is from the global minimum. It takes the output of the dual optimizers of the toolkit (a model and its dual variables) or of a global solver such as IbexOpt or MAiNGO (a point and a claimed lower bound):
+
+```python
+from humancompatible.train.certify import certify
+
+report = certify(problem, model=model, duals=dual_optimizer.duals)
+print(report)
+```
+
+See the [README of the subpackage](src/humancompatible/train/certify/README.md) and `examples/certify_training.py`. SciPy and python-flint are used when present:
+
+```
+pip install humancompatible-train[certify]
+```
+
 ## Extending the toolkit
 
 **To add a new algorithm**, you can subclass the PyTorch ```Optimizer``` class and proceed following the API guideline presented above.

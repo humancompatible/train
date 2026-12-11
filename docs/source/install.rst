@@ -36,3 +36,4 @@ For specific features, you may need additional packages:
 .. code-block:: bash
 
    pip install humancompatible-train[examples]  # Example notebooks
+   pip install humancompatible-train[certify]   # SciPy and python-flint, used by the certificates

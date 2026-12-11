@@ -27,3 +27,7 @@ readme = "README.md"
 examples = ["ipykernel", "ipympl", "fairret", "folktables", "scikit-learn", "matplotlib"]
 benchmark = ["fairret", "matplotlib", "pandas", "folktables", "pot", "hydra", "omegaconf"]
 ghost = ["qpsolvers", "scipy"]
+certify = ["scipy", "python-flint"]
+
+[tool.setuptools.package-data]
+"humancompatible.train.certify" = ["ibex_pieces.cpp", "README.md"]
