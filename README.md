@@ -83,7 +83,7 @@ report = certify(problem, model=model, duals=dual_optimizer.duals)
 print(report)
 ```
 
-See the [README of the subpackage](src/humancompatible/train/certify/README.md) and `examples/certify_training.py`. SciPy and python-flint are used when present:
+See the [README of the subpackage](src/humancompatible/train/certify/README.md), `examples/certify_training.py` and the notebooks `examples/certify_training.ipynb`, which shows the two calls to `certify`, and `examples/certify_global_solvers.ipynb`, which compares the search with IbexOpt and MAiNGO. The notebooks `examples/universal_FixedArityFunction.ipynb`, `universal_psatz.ipynb`, `universal_wpsatz.ipynb` and `universal_complexity.ipynb` treat the universal terms of the Positivstellensätze of Kim et al. (arXiv:2609.08736), which the modules of `humancompatible.train.certify.universal` build, measure and evaluate. SciPy and python-flint are used when present, and SymPy by the universal terms:
 
 ```
 pip install humancompatible-train[certify]

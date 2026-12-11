@@ -29,10 +29,10 @@ but may be far apart.  This is not a tool for networks of practical size.
 
 ## Installation
 
-The core needs NumPy alone, and PyTorch for the conversion of models.  Two further packages are
+The core needs NumPy alone, and PyTorch for the conversion of models.  Three further packages are
 used when present:
 
-    pip install humancompatible-train[certify]      # SciPy and python-flint
+    pip install humancompatible-train[certify]      # SciPy, python-flint and SymPy
 
 * SciPy supplies the local optimisation (SLSQP) by which the search finds good feasible points.
   Without it the search relies on the points and the dual variables that are supplied, and on the
@@ -40,6 +40,8 @@ used when present:
 * python-flint supplies the ball arithmetic of Arb, in which the checker encloses GELU and the
   sine.  Without it these activations are enclosed in floating point with a margin that is not
   proved, and the report says that the bounds are not rigorous.  For ReLU nothing is lost.
+* SymPy, with mpmath, which it installs, is needed by the directory `universal/` alone (see
+  "Universal terms" below).  It is imported only when `humancompatible.train.certify.universal` is.
 
 ## The output of the training algorithms of this package
 
@@ -148,6 +150,50 @@ The first needs the helper `ibex_pieces`, compiled from `ibex_pieces.cpp` in thi
 The executables are found on the path, or through the environment variables `IBEXOPT` and
 `IBEX_PIECES`.
 
+The notebook `examples/certify_training.ipynb` shows the two calls to `certify`, with the output
+of a global solver and with a trained model.  The notebook `examples/certify_global_solvers.ipynb`
+records a comparison of the search with IbexOpt and MAiNGO, and the second checks of certificates
+by the two.
+
+## Universal terms
+
+The directory `universal/` is of a different kind.  For each number k of constraints, the
+Positivstellensätze of Kim, Gehret, Ma and Mareček (arXiv:2609.08736) give fixed terms t_0, ..., t_k
+in the language of ordered fields with five further function symbols sigma, rho, xi, delta and nu,
+such that
+
+    g = sigma(t_0) + sum_i sigma(t_i) f_i,        all t_i positive,
+
+at the point theta, with g = g(theta) and f_i = f_i(theta) substituted for the variables of the
+terms, if and only if theta is infeasible or g(theta) > 0; a second family of terms gives an identity
+sigma(p) g = sigma(t_0) + sum_i sigma(t_i) f_i for functions g that are nonnegative on the feasible
+set.  The modules build these terms in SymPy, count their lengths, and evaluate them at numbers:
+
+    from humancompatible.train.certify.universal import evaluate, psatz
+
+    g, fs = psatz.variables(2)                    # the variables of the terms for k = 2
+    terms = [psatz.t0(g, fs), *psatz.ti(g, fs)]   # t_0, t_1, t_2 as expressions of SymPy
+
+    # z0: values of g - beta at some points; zs: the values of the k constraints there
+    t0, ts, residual = evaluate.strict(z0, zs, arithmetic="mpmath", digits=40)
+
+The interpretations of the five symbols supplied are that of the main example of the paper
+(sigma(x) = x^2, rho(x) = sqrt|x|, xi(x) = ReLU(x)^2, delta(x) = 2 sqrt(1 + x^2),
+nu(x, y) = sqrt(x^2 + y^2) + x), in double precision or in mpmath, and one of ReLU type over the
+rational numbers (sigma = rho = ReLU, xi = ReLU^2, delta = 2 ReLU + 1, nu = max), which is evaluated
+exactly.  The inverse is total, with the inverse of 0 equal to 0, as in the paper.
+
+`FixedArityFunction.py`, `psatz.py`, `wpsatz.py` and `complexity.py` are the scripts written for
+that paper, with relative imports and with functions that return what the scripts print or write;
+the formulas are unchanged.
+
+The universal terms are not used by `certify`.  They show that a certificate of every valid bound
+exists and has a size that depends on k alone, but they do not provide a check: to verify the
+identity on Theta is to decide the bound.  The notebooks `examples/universal_FixedArityFunction.ipynb`,
+`universal_psatz.ipynb`, `universal_wpsatz.ipynb` and `universal_complexity.ipynb`, one for each of
+the four scripts, evaluate the terms on training problems of this directory and set them beside the
+piecewise certificates.
+
 ## What is trusted
 
 A bound confirmed by the checker rests on the checker (`checker.py`), the enclosures
@@ -169,6 +215,13 @@ problem certified is exactly the problem in the file.
 | `checker.py` | the checker |
 | `minibex.py`, `ibex.py`, `ibex_pieces.cpp` | IbexOpt as a solver, and Ibex as a second checker |
 | `maingo.py` | MAiNGO as a solver, and as a test of certificates |
+| `universal/FixedArityFunction.py` | the function symbols sigma, rho, xi, delta and nu, of fixed arity |
+| `universal/psatz.py` | the universal terms of the strict Positivstellensatz |
+| `universal/wpsatz.py` | the universal terms of the weak Positivstellensatz |
+| `universal/complexity.py` | the lengths of the terms as polynomials in the number of constraints |
+| `universal/evaluate.py` | evaluation of terms at numbers: double precision, mpmath, exact rational numbers |
+| `universal/length.py` | the length and the number of distinct subterms of a term as built |
 
 Tests are in `tests/test_certify.py`; those which need python-flint, Ibex or MAiNGO are skipped
-when these are absent.
+when these are absent.  The tests of `universal/` are in `tests/test_universal.py`, and are skipped
+when SymPy is absent.

@@ -132,7 +132,9 @@ Checking a certificate
 The file contains the problem, the partition, the multipliers and the point. The same check is run
 from the command line by ``python -m humancompatible.train.certify certificate.npz``. The functions
 ``ibex.check_pieces`` and ``maingo.check_pieces`` pass the pieces of a certificate to Ibex and to
-MAiNGO for a second opinion.
+MAiNGO for a second opinion. The notebook ``examples/certify_training.ipynb`` runs the two calls of
+this page, and ``examples/certify_global_solvers.ipynb`` records a comparison of the search with
+IbexOpt and MAiNGO.
 
 Limits
 ------
@@ -142,3 +144,12 @@ of dimension up to three is within reach; with two hidden units, short trials di
 gap. When the search stops at a limit (``time_limit``, ``max_nodes``), the bounds reported are
 valid but may be far apart. For GELU and the sine the bounds are rigorous only if python-flint is
 installed; the report says so otherwise.
+
+Universal terms
+---------------
+
+The subpackage ``humancompatible.train.certify.universal`` builds, measures and evaluates the
+universal terms of the Positivstellensätze of Kim, Gehret, Ma and Mareček, which give a certificate
+of every valid bound in closed form, of a size that depends on the number of constraints alone,
+but no means of checking it. They are not used by ``certify``. See :doc:`../examples/universal` and
+the four notebooks ``examples/universal_*.ipynb``.
