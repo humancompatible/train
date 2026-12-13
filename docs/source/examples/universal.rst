@@ -88,3 +88,7 @@ See Also
 - :doc:`../api_reference/certify` for the functions of the subpackage
 - The full notebooks: ``examples/universal_FixedArityFunction.ipynb``, ``examples/universal_psatz.ipynb``,
   ``examples/universal_wpsatz.ipynb``, ``examples/universal_complexity.ipynb``
+- ``examples/universal_check_terms.py``, a separate program that uses only the standard library and
+  checks in exact rational arithmetic the lengths of the terms, the identities of both
+  Positivstellensätze at random rational points, the certificate of the rounding example of the
+  paper, and some inequalities used in its proofs
