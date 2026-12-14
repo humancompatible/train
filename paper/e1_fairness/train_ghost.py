@@ -1,4 +1,5 @@
 # general
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -136,11 +137,13 @@ def train_ghost(model: FairnessClassifier, loader, datasets, solver, epochs) -> 
     history = []
     
     model.eval()
-    res_dict = full_eval_dict(model, datasets, 0)
+    res_dict = full_eval_dict(model, datasets, 0) | {"time": 0.0}
     history.append(res_dict)
     model.train()
 
+    train_time = 0.0  # cumulative seconds in solver steps, evaluation excluded
     for epoch in range(1, epochs + 1):
+        t0 = time.perf_counter()
         if solver.cfg.monte_carlo_sampling:
             # same number of steps per epoch as the loader, so epochs line up with the other runs
             for _ in range(len(loader)):
@@ -153,10 +156,13 @@ def train_ghost(model: FairnessClassifier, loader, datasets, solver, epochs) -> 
                 preds, c = model(feat, sens)
                 loss = bce(preds, labels)
                 info = solver.step(loss, c)
+        if next(model.parameters()).is_cuda:
+            torch.cuda.synchronize()  # count queued GPU work in this epoch
+        train_time += time.perf_counter() - t0
 
         # evaluate on validation set
         model.eval()
-        res_dict = full_eval_dict(model, datasets, epoch)
+        res_dict = full_eval_dict(model, datasets, epoch) | {"time": train_time}
         history.append(res_dict)
         model.train()
 

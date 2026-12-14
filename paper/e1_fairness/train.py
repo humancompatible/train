@@ -1,4 +1,5 @@
 # general
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -111,11 +112,13 @@ def train(model, constraint_fn, loader: torch.utils.data.DataLoader, datasets, p
 
     # evaluate on validation set
     model.eval()
-    res_dict = full_eval_dict(model, datasets, constraint_fn, 0)
+    res_dict = full_eval_dict(model, datasets, constraint_fn, 0) | {"time": 0.0}
     history.append(res_dict)
     model.train()
 
+    train_time = 0.0  # cumulative seconds in optimizer steps, evaluation excluded
     for epoch in range(1, epochs+1):
+        t0 = time.perf_counter()
         for batch in loader:
             primal.zero_grad()
 
@@ -128,10 +131,11 @@ def train(model, constraint_fn, loader: torch.utils.data.DataLoader, datasets, p
             
             lagr.backward()
             primal.step()
+        train_time += time.perf_counter() - t0
 
         # evaluate on validation set
         model.eval()
-        res_dict = full_eval_dict(model, datasets, constraint_fn, epoch)
+        res_dict = full_eval_dict(model, datasets, constraint_fn, epoch) | {"time": train_time}
         history.append(res_dict)
         model.train()
 
