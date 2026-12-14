@@ -50,14 +50,11 @@ def compute_kappa(
     cval = _np(cval).reshape(-1)
     if cval.max() <= 0:
         return 0.0  # d = 0 is LP-feasible with t = 0, and term1 = 0
-    cgrad = _np(cgrad)  # host copy of the Jacobian only when the LP is actually needed
+    # all-zero columns don't enter the LP; drop them where cgrad lives (e.g. GPU) so only the rest is copied to host
+    cgrad = _np(cgrad[:, (cgrad != 0).any(0)])
     m, n = cgrad.shape
 
     term1 = (1.0 - lamb) * np.maximum(cval, 0.0).max()
-
-    # sparsify the cgrad - 0 gradient doesnt contribute to the LP    
-    cgrad = cgrad[:, np.any(cgrad != 0.0, axis=0)]
-    n = cgrad.shape[1]
 
     c_obj = np.zeros(n + 1)
     c_obj[0] = 1.0  # minimize t
