@@ -349,6 +349,7 @@ def default_params(method="spbm"):
             "solve_dual": True,
             "solve_relaxed": True,
             "monte_carlo_sampling": False,
+            "qp_solver": "osqp",  # "torch" = built-in dual solver on the model's device
             "qp_time_limit": 600,  # hard wall-clock limit [s] per subproblem incl. setup; on timeout the run exits with a stack dump. None = off
         }
             

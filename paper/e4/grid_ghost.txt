@@ -1,0 +1,1 @@
+--method sqp --set sqp.qp_solver=torch --set sqp.solve_relaxed=True --set sqp.beta=0.9 --set sqp.gamma0=0.9 --set sqp.lambda_=0.8 --set batch_size=16 --set per_layer=False
