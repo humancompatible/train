@@ -11,6 +11,7 @@ enables both by default, which departs from the paper).
 
 import numpy as np
 import scipy.sparse as sparse
+import torch
 from qpsolvers import solve_qp
 from scipy.optimize import linprog
 
@@ -76,7 +77,8 @@ def solve_subproblem(
         tau: float,
         qp_solver: str = "osqp",
         solve_dual: bool = False,
-        solve_relaxed: bool = False
+        solve_relaxed: bool = False,
+        device=None
     )-> np.ndarray:
     """Search-direction QP:
 
@@ -93,6 +95,9 @@ def solve_subproblem(
     min_{y ≥ 0} ½ yᵀ(A Aᵀ/τ) y + (A c/τ + b)ᵀ y, with the box rows appended
     to A unless relaxed, and recovers d = −(Aᵀ y + c)/τ.
 
+    ``qp_solver="torch"`` ignores ``solve_dual`` and solves on ``device`` the
+    m-dimensional dual over y ≥ 0 only, via :func:`_torch_dual`.
+
     Returns the direction ``d`` as an (n,) ndarray; raises if the solver fails.
     """
     
@@ -102,6 +107,9 @@ def solve_subproblem(
     cgrad = np.asarray(cgrad, dtype=float)
     m, n = cgrad.shape
     d = None
+
+    if qp_solver == "torch":
+        return _torch_dual(grad_f, cval, cgrad, kappa, None if solve_relaxed else beta, tau, device)
 
     # create the primal problem
     Q = tau * sparse.identity(n, format="csc")
@@ -159,3 +167,38 @@ def solve_subproblem(
             d = _qp(Q, c, A, b, None, None, lb, ub, solver=qp_solver)
         
     return d
+
+
+def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-6, max_iter=10_000):
+    """Direction QP via FISTA on its dual over y ≥ 0 (y ∈ R^m).
+
+    Q = τI makes the Lagrangian minimizer over the box closed-form,
+    d(y) = clip(−(c + Aᵀy)/τ, −β, β), so only the m multipliers are iterated.
+    The dual gradient is A d(y) − b with Lipschitz constant ≤ λ_max(AAᵀ)/τ.
+    Stops when the projected dual gradient (a primal-feasibility measure on
+    normalized rows) is below ``tol``. Unlike the qpsolvers path, an infeasible
+    QP does not raise: y diverges until ``max_iter``.
+    """
+    # shortcut: data arrives as numpy from the oracle (κ needs it on CPU); keep it in torch if the copy matters
+    t = lambda a: torch.as_tensor(a, dtype=torch.float64, device=device)
+    c, A = t(grad_f), t(cgrad)
+    b = kappa - t(cval)
+    row_norm = A.norm(dim=1).clamp_min(1e-12)  # zero rows: b_i ≥ 0, so the row is vacuous
+    A, b = A / row_norm[:, None], b / row_norm
+    L = torch.linalg.eigvalsh(A @ A.T)[-1].clamp_min(1e-12) / tau
+
+    def d_of(y):
+        d = -(c + A.T @ y) / tau
+        return d if beta is None else d.clamp(-beta, beta)
+
+    y = z = torch.zeros_like(b)
+    s = 1.0
+    for _ in range(max_iter):
+        y_new = (z + (A @ d_of(z) - b) / L).clamp_min(0)
+        s_new = (1 + (1 + 4 * s * s) ** 0.5) / 2
+        z = y_new + (s - 1) / s_new * (y_new - y)
+        y, s = y_new, s_new
+        g = A @ d_of(y) - b
+        if torch.where(y > 0, g, g.clamp_min(0)).norm() <= tol:
+            break
+    return d_of(y).cpu().numpy()

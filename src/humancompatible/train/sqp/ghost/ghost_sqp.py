@@ -72,7 +72,8 @@ class GhostConfig:
     gamma0: float = 0.9
     #: Decay exponent p; any p ∈ (0.5, 1] gives Σγ = ∞, Σγ² < ∞.
     gamma_power: float = 1.0
-    #: Solver name passed to ``qpsolvers``.
+    #: Solver name passed to ``qpsolvers``, or ``"torch"`` for the built-in
+    #: dual solver on the model's device (ignores ``solve_dual``).
     qp_solver: str = "osqp"
     #: Hard wall-clock limit [s] per subproblem; exits the process on timeout
     #: (see above).

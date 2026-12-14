@@ -85,7 +85,8 @@ def direction(
             faulthandler.dump_traceback_later(cfg.qp_time_limit, exit=True)
         try:
             d = solve_subproblem(grad_f, cval, cgrad, kappa, cfg.beta, cfg.tau, cfg.qp_solver,
-                                solve_dual=cfg.solve_dual, solve_relaxed=cfg.solve_relaxed)
+                                solve_dual=cfg.solve_dual, solve_relaxed=cfg.solve_relaxed,
+                                device=next(net.parameters()).device)
         finally:
             if cfg.qp_time_limit is not None:
                 faulthandler.cancel_dump_traceback_later()

@@ -139,6 +139,18 @@ class TestSubproblems(unittest.TestCase):
         # OSQP's default eps_abs=1e-3 bounds the attainable agreement
         np.testing.assert_allclose(d_primal, d_dual, atol=1e-2)
 
+    def test_torch_dual_matches_osqp(self):
+        rng = np.random.default_rng(0)
+        cgrad, grad_f = rng.standard_normal((3, 8)), rng.standard_normal(8)
+        cval = np.array([0.5, -0.3, 0.2])
+        kappa = compute_kappa(cval, cgrad, 0.5, 0.8)
+        for beta in (None, 0.3):  # 0.3 makes the box active
+            with self.subTest(beta=beta):
+                relaxed = beta is None
+                d_osqp = solve_subproblem(grad_f, cval, cgrad, kappa, beta, 1.0, solve_relaxed=relaxed)
+                d_torch = solve_subproblem(grad_f, cval, cgrad, kappa, beta, 1.0, "torch", solve_relaxed=relaxed)
+                np.testing.assert_allclose(d_torch, d_osqp, atol=1e-2)
+
     def test_kappa_is_zero_when_feasible(self):
         cgrad = np.random.default_rng(0).standard_normal((3, 8))
         self.assertEqual(compute_kappa(np.array([-1.0, 0.0, -0.5]), cgrad, 0.5, 0.8), 0.0)

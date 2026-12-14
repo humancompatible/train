@@ -67,6 +67,7 @@ def main(cfg: DictConfig):
         solve_relaxed=cfg.method.solve_relaxed,
         monte_carlo_sampling=cfg.method.get("monte_carlo_sampling", False),
         alpha=cfg.method.get("alpha"),
+        qp_solver=cfg.method.get("qp_solver", "osqp"),
     )
 
     if ghost_cfg.monte_carlo_sampling:
