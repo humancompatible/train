@@ -71,3 +71,6 @@ docs/_build/
 env/
 venv/
 .pypirc
+
+# Written by the DDP tutorial when it runs
+docs/source/tutorials/ddp_train.py
