@@ -12,7 +12,7 @@ from humancompatible.train.fairness.utils import BalancedBatchSampler, Proportio
 # experiment
 from model import FairnessClassifier
 from data import load_income
-from humancompatible.train.sqp.ghost import GhostConfig, GhostSQP
+from humancompatible.train.sqp.ghost import GhostConfig, GhostSQP, TensorSampler
 # hydra
 import hydra
 from hydra.core.hydra_config import HydraConfig
@@ -64,14 +64,26 @@ def main(cfg: DictConfig):
         gamma0=cfg.method.gamma0,
         gamma_power=cfg.method.gamma_power,
         solve_dual=cfg.method.solve_dual,
-        solve_relaxed=cfg.method.solve_relaxed
+        solve_relaxed=cfg.method.solve_relaxed,
+        monte_carlo_sampling=cfg.method.get("monte_carlo_sampling", False),
+        alpha=cfg.method.get("alpha"),
     )
+
+    if ghost_cfg.monte_carlo_sampling:
+        # MLMC draws its own batches; batches are row indices into the train set
+        X, S, Y = datasets["train"].tensors
+        idx = torch.arange(len(Y))
+        sampler = TensorSampler(idx, idx)  # shortcut: (X, y) slots both hold row indices; write a 3-tensor Sampler if this confuses
+        objective_fn = lambda net, b: bce(net(X[b[0]]), Y[b[0]])
+        constraint_fns = lambda net, b: net(X[b[0]], S[b[0]])[1]
+    else:
+        sampler = objective_fn = constraint_fns = None  # loss/constraint tensors are passed to step()
 
     solver = GhostSQP(
         model,
-        objective_fn=None,
-        constraint_fns=None,
-        sampler = None,
+        objective_fn=objective_fn,
+        constraint_fns=constraint_fns,
+        sampler=sampler,
         cfg=ghost_cfg,
         rng=np.random.default_rng(cfg.torch_seed)
     )
@@ -127,11 +139,16 @@ def train_ghost(model: FairnessClassifier, loader, datasets, solver, epochs) -> 
     model.train()
 
     for epoch in range(1, epochs + 1):
-        for step, (feat, sens, labels) in enumerate(loader):
+        if solver.cfg.monte_carlo_sampling:
+            # same number of steps per epoch as the loader, so epochs line up with the other runs
+            for _ in range(len(loader)):
+                info = solver.step()
+        else:
+            for step, (feat, sens, labels) in enumerate(loader):
 
-            preds, c = model(feat, sens)
-            loss = bce(preds, labels)
-            info = solver.step(loss, c)
+                preds, c = model(feat, sens)
+                loss = bce(preds, labels)
+                info = solver.step(loss, c)
 
         # evaluate on validation set
         model.eval()
