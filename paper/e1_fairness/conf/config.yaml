@@ -10,7 +10,8 @@ defaults:
 split_seed: 0              # fixes train/val/test
 torch_seed: 0              # model init + batch order
 epochs: 20
-bound: 0.1                # constraint is c - bound <= 0
+bound: 0.05                # constraint is c - bound <= 0
+device: cpu                # train_ghost.py only; e.g. cuda
 
 hydra:
   job:

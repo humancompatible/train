@@ -15,7 +15,6 @@ SAA average -- no manual per-sample averaging is required.
 
 from typing import Callable, List, Sequence
 
-import numpy as np
 import torch
 
 
@@ -25,7 +24,7 @@ def n_params(net):
 
 
 def _flat_grad(scalar, params, retain_graph=False):
-    """Flatten dL/dparams into a single 1-D numpy vector of length n.
+    """Flatten dL/dparams into a single detached 1-D tensor of length n.
 
     ``allow_unused=True`` lets a constraint depend on only part of the network
     (the unused parameters contribute a zero gradient block).
@@ -35,22 +34,23 @@ def _flat_grad(scalar, params, retain_graph=False):
         (p.new_zeros(p.numel()) if g is None else g.reshape(-1))
         for p, g in zip(params, grads)
     ]
-    return torch.cat(flat).detach().cpu().numpy()
+    return torch.cat(flat).detach()
 
 
 def evaluate_oracle_from_tensors(
         model: torch.nn.Module,
         objective: torch.Tensor,
         constraints: torch.Tensor
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Evaluate the oracle from already computed values.
 
     :param model: Model whose trainable parameters are differentiated.
     :param objective: Scalar (mean) objective, with its autograd graph.
     :param constraints: Constraint values :math:`c_i \\le 0`, any shape
         (flattened to :math:`m`), with their autograd graph.
-    :return: ``(grad_f, cval, cgrad)`` as ndarrays of shapes ``(n,)``,
-        ``(m,)`` and ``(m, n)``. The Jacobian comes from one batched backward.
+    :return: ``(grad_f, cval, cgrad)``, detached tensors on the model's device,
+        of shapes ``(n,)``, ``(m,)`` and ``(m, n)``. The Jacobian comes from
+        one batched backward.
     """
 
     # frozen params get no autograd graph; parameters() order keeps this aligned with _apply_direction
@@ -74,7 +74,7 @@ def evaluate_oracle_from_tensors(
         for p, g in zip(params, grads)
     ], dim=1)
     
-    return grad_f, constraints.detach().cpu().numpy().astype(float), cgrad.detach().cpu().numpy().astype(float)
+    return grad_f, constraints.detach().reshape(-1), cgrad.detach()
 
 
 def evaluate_oracle(
@@ -82,7 +82,7 @@ def evaluate_oracle(
         objective_fn: Callable[..., torch.Tensor],
         constraint_fns: Sequence[Callable[..., torch.Tensor]] | Callable[..., torch.Tensor],
         batch
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Evaluate the SAA objective gradient, constraint values and Jacobian.
 
     :param net: The model whose parameters x are being optimized.
@@ -96,8 +96,7 @@ def evaluate_oracle(
         the vector form also shares one forward pass.
     :param batch: Whatever ``objective_fn`` / ``constraint_fns`` consume (e.g.
         an ``(X, y)`` tuple). The same ``batch`` is fed to every function.
-    :return: ``(grad_f, cval, cgrad)`` as ndarrays of shapes ``(n,)``,
-        ``(m,)`` and ``(m, n)``.
+    :return: ``(grad_f, cval, cgrad)`` as in :func:`evaluate_oracle_from_tensors`.
     """
 
     if callable(constraint_fns):

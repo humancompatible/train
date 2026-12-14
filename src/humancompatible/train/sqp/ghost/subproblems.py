@@ -23,6 +23,11 @@ def _qp(*args, solver, **kw):
     return x
 
 
+def _np(a):
+    """Tensor or array -> float64 ndarray (copies device tensors to the host)."""
+    return a.detach().cpu().numpy().astype(float) if torch.is_tensor(a) else np.asarray(a, dtype=float)
+
+
 def compute_kappa(
         cval: np.ndarray,
         cgrad: np.ndarray,
@@ -42,10 +47,10 @@ def compute_kappa(
     feasible region is always non-empty: κ(x) is at least the LP value, which
     some d with ||d||_∞ ≤ ρ ≤ β attains (exactly that value only at λ = 1).
     """
-    cval = np.asarray(cval, dtype=float)
-    cgrad = np.asarray(cgrad, dtype=float)
+    cval = _np(cval).reshape(-1)
     if cval.max() <= 0:
         return 0.0  # d = 0 is LP-feasible with t = 0, and term1 = 0
+    cgrad = _np(cgrad)  # host copy of the Jacobian only when the LP is actually needed
     m, n = cgrad.shape
 
     term1 = (1.0 - lamb) * np.maximum(cval, 0.0).max()
@@ -98,18 +103,19 @@ def solve_subproblem(
     ``qp_solver="torch"`` ignores ``solve_dual`` and solves on ``device`` the
     m-dimensional dual over y ≥ 0 only, via :func:`_torch_dual`.
 
-    Returns the direction ``d`` as an (n,) ndarray; raises if the solver fails.
+    Inputs may be ndarrays or tensors. Returns the direction ``d`` as an (n,)
+    float64 tensor on ``device`` (CPU if None); raises if the solver fails.
     """
-    
-    # prepare the needed results
-    grad_f = np.asarray(grad_f, dtype=float).reshape(-1)
-    cval = np.asarray(cval, dtype=float).reshape(-1)
-    cgrad = np.asarray(cgrad, dtype=float)
-    m, n = cgrad.shape
-    d = None
 
     if qp_solver == "torch":
         return _torch_dual(grad_f, cval, cgrad, kappa, None if solve_relaxed else beta, tau, device)
+
+    # prepare the needed results
+    grad_f = _np(grad_f).reshape(-1)
+    cval = _np(cval).reshape(-1)
+    cgrad = _np(cgrad)
+    m, n = cgrad.shape
+    d = None
 
     # create the primal problem
     Q = tau * sparse.identity(n, format="csc")
@@ -165,8 +171,8 @@ def solve_subproblem(
             lb = -beta * np.ones(n)
             ub = beta * np.ones(n)
             d = _qp(Q, c, A, b, None, None, lb, ub, solver=qp_solver)
-        
-    return d
+
+    return torch.as_tensor(d, device=device)
 
 
 def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-6, max_iter=10_000):
@@ -179,8 +185,7 @@ def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-6, max_ite
     normalized rows) is below ``tol``. Unlike the qpsolvers path, an infeasible
     QP does not raise: y diverges until ``max_iter``.
     """
-    # shortcut: data arrives as numpy from the oracle (κ needs it on CPU); keep it in torch if the copy matters
-    t = lambda a: torch.as_tensor(a, dtype=torch.float64, device=device)
+    t = lambda a: torch.as_tensor(a, dtype=torch.float64, device=device)  # no copy for float64 tensors already on device
     c, A = t(grad_f), t(cgrad)
     b = kappa - t(cval)
     row_norm = A.norm(dim=1).clamp_min(1e-12)  # zero rows: b_i ≥ 0, so the row is vacuous
@@ -201,4 +206,4 @@ def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-6, max_ite
         g = A @ d_of(y) - b
         if torch.where(y > 0, g, g.clamp_min(0)).norm() <= tol:
             break
-    return d_of(y).cpu().numpy()
+    return d_of(y)

@@ -235,7 +235,7 @@ class GhostSQP:
             # TODO: pass a single oracle(batch) callable instead of net/loss/fns
         )
         self._apply_direction(d, gamma)
-        info.update(iter=self._nu, gamma=gamma, step_norm=float(np.linalg.norm(d)))
+        info.update(iter=self._nu, gamma=gamma, step_norm=float(d.norm()))
         return info
 
     def train(self, n_iters, callback=None):

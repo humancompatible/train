@@ -53,7 +53,7 @@ def main(cfg: DictConfig):
         input_dim=f_tr.shape[1],
         hidden_dim=32,
         output_dim=1
-    )
+    ).to(cfg.device)
 
     ghost_cfg = GhostConfig(
         base_batch=cfg.method.base_batch,
@@ -72,8 +72,8 @@ def main(cfg: DictConfig):
 
     if ghost_cfg.monte_carlo_sampling:
         # MLMC draws its own batches; batches are row indices into the train set
-        X, S, Y = datasets["train"].tensors
-        idx = torch.arange(len(Y))
+        X, S, Y = (t.to(cfg.device) for t in datasets["train"].tensors)
+        idx = torch.arange(len(Y), device=cfg.device)
         sampler = TensorSampler(idx, idx)  # shortcut: (X, y) slots both hold row indices; write a 3-tensor Sampler if this confuses
         objective_fn = lambda net, b: bce(net(X[b[0]]), Y[b[0]])
         constraint_fns = lambda net, b: net(X[b[0]], S[b[0]])[1]
@@ -106,7 +106,8 @@ def main(cfg: DictConfig):
     
 
 def eval_model(model, dataset):
-    features, groups, labels = dataset[:]
+    # datasets and loader stay on CPU; data moves to the model's device at use
+    features, groups, labels = (t.to(next(model.parameters()).device) for t in dataset[:])
     preds, constraint = model(features, sens=groups)
     loss = bce(preds, labels)
     return loss, constraint
@@ -145,7 +146,9 @@ def train_ghost(model: FairnessClassifier, loader, datasets, solver, epochs) -> 
             for _ in range(len(loader)):
                 info = solver.step()
         else:
-            for step, (feat, sens, labels) in enumerate(loader):
+            device = next(model.parameters()).device
+            for feat, sens, labels in loader:
+                feat, sens, labels = feat.to(device), sens.to(device), labels.to(device)
 
                 preds, c = model(feat, sens)
                 loss = bce(preds, labels)

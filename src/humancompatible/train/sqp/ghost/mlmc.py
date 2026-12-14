@@ -45,7 +45,7 @@ def direction(
         constraints: torch.Tensor | None = None,
         objective_fn: Callable[..., torch.Tensor] | None = None,
         constraint_fns: Callable[..., torch.Tensor] | Sequence[Callable[..., torch.Tensor]] | None = None
-    ) -> tuple[np.ndarray, Dict]:
+    ) -> tuple[torch.Tensor, Dict]:
 
     """Compute one search-direction estimate d̃(x).
 
@@ -57,7 +57,7 @@ def direction(
     tensors are given, else on one batch of ``cfg.base_batch`` samples
     evaluated with ``objective_fn`` / ``constraint_fns``.
 
-    Returns ``(d_tilde, info)`` where ``d_tilde`` is an (n,) ndarray and
+    Returns ``(d_tilde, info)`` where ``d_tilde`` is an (n,) tensor on the model's device and
     ``info`` holds per-step diagnostics (see :meth:`.GhostSQP.step`).
     """
 
@@ -118,7 +118,7 @@ def direction(
             "N": N,
             "p_N": p_N,
             "kappa": kappa,
-            "constraint_values": cval,
+            "constraint_values": cval.cpu().numpy(),
             "n_samples": base + J_fine,  # distinct samples (even/odd reuse the fine batch)
             "fine_batch": J_fine,
         }
@@ -139,7 +139,7 @@ def direction(
             "N": base,
             "p_N": 1.0,
             "kappa": kappa,
-            "constraint_values": cval,
+            "constraint_values": cval.cpu().numpy(),
             "n_samples": base,  
             "fine_batch": base,
         }
