@@ -52,6 +52,7 @@ def compute_kappa(
         return 0.0  # d = 0 is LP-feasible with t = 0, and term1 = 0
     # all-zero columns don't enter the LP; drop them where cgrad lives (e.g. GPU) so only the rest is copied to host
     cgrad = _np(cgrad[:, (cgrad != 0).any(0)])
+
     m, n = cgrad.shape
 
     term1 = (1.0 - lamb) * np.maximum(cval, 0.0).max()
@@ -101,7 +102,8 @@ def solve_subproblem(
     m-dimensional dual over y ≥ 0 only, via :func:`_torch_dual`.
 
     Inputs may be ndarrays or tensors. Returns the direction ``d`` as an (n,)
-    float64 tensor on ``device`` (CPU if None); raises if the solver fails.
+    tensor on ``device`` (CPU if None), float32 for ``"torch"`` and float64
+    otherwise; raises if the solver fails.
     """
 
     if qp_solver == "torch":
@@ -172,17 +174,21 @@ def solve_subproblem(
     return torch.as_tensor(d, device=device)
 
 
-def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-6, max_iter=10_000):
+def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-5, max_iter=500):
     """Direction QP via FISTA on its dual over y ≥ 0 (y ∈ R^m).
 
     Q = τI makes the Lagrangian minimizer over the box closed-form,
     d(y) = clip(−(c + Aᵀy)/τ, −β, β), so only the m multipliers are iterated.
     The dual gradient is A d(y) − b with Lipschitz constant ≤ λ_max(AAᵀ)/τ.
-    Stops when the projected dual gradient (a primal-feasibility measure on
-    normalized rows) is below ``tol``. Unlike the qpsolvers path, an infeasible
-    QP does not raise: y diverges until ``max_iter``.
+    Stops when y stops moving, ||Δy|| ≤ tol (1 + ||y||), or after ``max_iter``.
+    A residual-based test (||A d(y) − b||) can stall forever at the float32
+    rounding floor of length-n dot products; y still settles. Unlike the
+    qpsolvers path, an infeasible QP does not raise: y diverges until ``max_iter``.
+
+    Works in float32: the inputs are minibatch estimates, far noisier than
+    float32 rounding.
     """
-    t = lambda a: torch.as_tensor(a, dtype=torch.float64, device=device)  # no copy for float64 tensors already on device
+    t = lambda a: torch.as_tensor(a, dtype=torch.float32, device=device)  # upcasts bf16/fp16 inputs
     c, A = t(grad_f), t(cgrad)
     b = kappa - t(cval)
     row_norm = A.norm(dim=1).clamp_min(1e-12)  # zero rows: b_i ≥ 0, so the row is vacuous
@@ -199,8 +205,8 @@ def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-6, max_ite
         y_new = (z + (A @ d_of(z) - b) / L).clamp_min(0)
         s_new = (1 + (1 + 4 * s * s) ** 0.5) / 2
         z = y_new + (s - 1) / s_new * (y_new - y)
+        done = (y_new - y).norm() <= tol * (1 + y.norm())
         y, s = y_new, s_new
-        g = A @ d_of(y) - b
-        if torch.where(y > 0, g, g.clamp_min(0)).norm() <= tol:
+        if done:
             break
     return d_of(y)
