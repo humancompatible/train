@@ -1,1 +1,0 @@
-from .nonopt.optimizer import NonOpt
