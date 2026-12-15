@@ -532,7 +532,7 @@ def inner_train_loop(model, train_dataloader, eval_dataloader,
             # update loop for constrained case
             elif method == "spbm" or method == "alm" or method == "nupi" or method == "iALM":
 
-                if step % (gradient_accumulation_steps - 1) != 0: # still accumulating for gradient_accumulation_steps - 1 steps - last step is performed in the else statement
+                if (step + 1) % gradient_accumulation_steps != 0: # still accumulating for gradient_accumulation_steps - 1 steps - last step is performed in the else statement
 
                     loss = loss / gradient_accumulation_steps
                     loss.backward()
