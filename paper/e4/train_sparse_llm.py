@@ -530,6 +530,10 @@ def inner_train_loop(model, train_dataloader, eval_dataloader,
 
                 # step the optimizer
                 primal_optimizer.step(loss=loss, constraints=constraints)
+
+                # clip the gate means, as in the primal-dual branch
+                for sparse_layer in sparse_layers_dict["sparse_layers"]:
+                    sparse_layer.clamp_parameters()
                 completed_steps += 1  # one update per micro-batch (no accumulation)
 
             # update loop for constrained case
