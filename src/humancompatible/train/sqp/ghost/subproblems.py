@@ -121,11 +121,15 @@ def solve_subproblem(
         row_norm = A.norm(dim=1)
         keep = row_norm > 0  # zero rows can't move d; kept, a b_i ≈ -1e-9 from the κ LP would make the dual unbounded
         if not keep.any():
-            return -c / tau
+            return (c / tau).neg_()
         A, b = A[keep] / row_norm[keep, None], b[keep] / row_norm[keep]
-        y = _qp(sparse.csc_matrix(_np((A / tau) @ A.T)), _np(A @ (c / tau) + b), lb=np.zeros(len(b)), solver=qp_solver,
+        # in-place / reused temporaries: each n-vector is ~4.6 GiB for an LLM; c and tau may alias caller tensors, so never write to them
+        A_tau = A / tau
+        G, p = A_tau @ A.T, A_tau @ c + b
+        del A_tau
+        y = _qp(sparse.csc_matrix(_np(G)), _np(p), lb=np.zeros(len(b)), solver=qp_solver,
                 eps_abs=1e-9, eps_rel=1e-9, verbose=False)
-        return -(c + A.T @ t(y)) / tau
+        return (A.T @ t(y)).add_(c).div_(tau).neg_()
 
     # prepare the needed results
     grad_f = _np(grad_f).reshape(-1)
