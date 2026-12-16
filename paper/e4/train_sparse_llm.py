@@ -277,6 +277,7 @@ def default_params(method="spbm"):
         "weight_decay": 0.01,               # network weights only, never the gates
         "seed": 42,
         "eval_steps": 800,                # in optimizer updates
+        "max_steps": 40050,                 # micro-batches; 40k ~ 0.66B tokens
         "device": "cuda",
         "verbose": True,
     }
@@ -342,9 +343,11 @@ def default_params(method="spbm"):
     elif method == "sqp":
         params["sqp"] = {      
             "tau": 1.0/1e-3, # small values to enforce small update for objective and larger update for constraints
+            "tau_gates": None,  # separate τ for the gates (log_alpha); None = same as tau
             "rho": 0.8,
             "lambda_": 0.5, # lambda closer to 1 enforces the constraint more strongly
             "gamma0": 0.9, # learning rate
+            "gamma_power": 1.0, # step decay gamma_k = gamma0 / k^p; p in (0.5, 1]
             "beta": None,
             "solve_dual": True,
             "solve_relaxed": True,
@@ -400,7 +403,13 @@ def create_primal_dual_optimizer(model, params, sparse_layers_dict):
 
     if params['method'] == 'sqp':
         # create an sqp solver
-        ghost_config = GhostConfig(**params["sqp"])
+        sqp = dict(params["sqp"])
+        tau_gates = sqp.pop("tau_gates")
+        if tau_gates is not None:
+            # per-coordinate τ in net.parameters() order (what GhostSQP flattens); n floats on the GPU
+            sqp["tau"] = torch.cat([torch.full((p.numel(),), tau_gates if "log_alpha" in n else sqp["tau"], device=p.device)
+                                    for n, p in model.named_parameters() if p.requires_grad])
+        ghost_config = GhostConfig(**sqp)
         optimizer_primal = GhostSQP(
             model,
             objective_fn=None,
@@ -521,13 +530,7 @@ def inner_train_loop(model, train_dataloader, eval_dataloader,
 
                 # step the optimizer
                 primal_optimizer.step(loss=loss, constraints=constraints)
-
-                # sqp is too slow to run for 40k steps, so we break it here just to check the speed of sqp
-                now = time.perf_counter()
-                train_time = train_time + now - t0
-                print("Token throughput: ", 8*1024 / (train_time) / 1e3)
-                print('Time per step: ', (train_time) / (step))
-                break 
+                completed_steps += 1  # one update per micro-batch (no accumulation)
 
             # update loop for constrained case
             elif method == "spbm" or method == "alm" or method == "nupi" or method == "iALM":
@@ -594,8 +597,8 @@ def inner_train_loop(model, train_dataloader, eval_dataloader,
                 metrics_file.flush()
                 loss_sum, n_micro = 0.0, 0
 
-            # 40k steps - equal to 0.5B tokens 
-            if step == 40050:
+            # stop after max_steps micro-batches
+            if step == params['max_steps']:
                 break
 
     # final evaluation, so every run has a val loss at the end
