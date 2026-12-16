@@ -77,7 +77,7 @@ def solve_subproblem(
         cgrad: np.ndarray,
         kappa: float,
         beta: float,
-        tau: float,
+        tau,
         qp_solver: str = "osqp",
         solve_dual: bool = False,
         solve_relaxed: bool = False,
@@ -90,34 +90,53 @@ def solve_subproblem(
                ||d||_∞ ≤ β                          (box bounds)
 
     Cast into ``qpsolvers`` form  min ½ dᵀQ d + cᵀd  s.t.  A d ≤ b,  lb ≤ d ≤ ub
-    with Q = τ I (diagonal), c = ∇F, A = ∇C, b = κ e − C. The rows of A and b
-    are normalized first, which leaves the feasible set unchanged.
+    with Q = diag(τ), c = ∇F, A = ∇C, b = κ e − C. The rows of A and b
+    are normalized first, which leaves the feasible set unchanged. ``tau`` is a
+    float or an (n,) array/tensor of per-coordinate τ_i > 0 (all divisions by τ
+    below are elementwise).
 
     ``solve_relaxed=True`` drops the box ||d||_∞ ≤ β (``beta`` may then be
     None). ``solve_dual=True`` instead solves the dual
     min_{y ≥ 0} ½ yᵀ(A Aᵀ/τ) y + (A c/τ + b)ᵀ y, with the box rows appended
-    to A unless relaxed, and recovers d = −(Aᵀ y + c)/τ.
+    to A unless relaxed, and recovers d = −(Aᵀ y + c)/τ. The relaxed dual builds
+    AAᵀ/τ and A c/τ + b with torch on ``device``, so only m×m data reaches the
+    solver, and solves it to tight tolerances.
 
     ``qp_solver="torch"`` ignores ``solve_dual`` and solves on ``device`` the
     m-dimensional dual over y ≥ 0 only, via :func:`_torch_dual`.
 
     Inputs may be ndarrays or tensors. Returns the direction ``d`` as an (n,)
-    tensor on ``device`` (CPU if None), float32 for ``"torch"`` and float64
-    otherwise; raises if the solver fails.
+    tensor on ``device`` (CPU if None), float32 for ``"torch"`` and the relaxed
+    dual, float64 otherwise; raises if the solver fails.
     """
 
     if qp_solver == "torch":
         return _torch_dual(grad_f, cval, cgrad, kappa, None if solve_relaxed else beta, tau, device)
+
+    if solve_dual and solve_relaxed:
+        # the dual is m-dimensional: build G = AAᵀ/τ and p on device, send only those m² + m numbers to the solver
+        t = lambda a: torch.as_tensor(a, dtype=torch.float32, device=device)
+        c, A, tau = t(grad_f).reshape(-1), t(cgrad), t(tau)
+        b = kappa - t(cval).reshape(-1)
+        row_norm = A.norm(dim=1)
+        keep = row_norm > 0  # zero rows can't move d; kept, a b_i ≈ -1e-9 from the κ LP would make the dual unbounded
+        if not keep.any():
+            return -c / tau
+        A, b = A[keep] / row_norm[keep, None], b[keep] / row_norm[keep]
+        y = _qp(sparse.csc_matrix(_np((A / tau) @ A.T)), _np(A @ (c / tau) + b), lb=np.zeros(len(b)), solver=qp_solver,
+                eps_abs=1e-9, eps_rel=1e-9, verbose=False)
+        return -(c + A.T @ t(y)) / tau
 
     # prepare the needed results
     grad_f = _np(grad_f).reshape(-1)
     cval = _np(cval).reshape(-1)
     cgrad = _np(cgrad)
     m, n = cgrad.shape
+    tau = np.broadcast_to(_np(tau), (n,))
     d = None
 
     # create the primal problem
-    Q = tau * sparse.identity(n, format="csc")
+    Q = sparse.diags(tau, format="csc")
     c = grad_f
     A = sparse.csc_matrix(cgrad)
     b = kappa * np.ones(m) - cval
@@ -128,37 +147,23 @@ def solve_subproblem(
     A = (sparse.diags(1.0 / row_norm) @ A).tocsc()
     b = b / row_norm
 
-    if solve_dual:  # solve the dual problem
+    if solve_dual:  # solve the dual problem with beta constraints (relaxed dual is handled above)
 
-        if solve_relaxed: # solve the dual problem with no beta constraints - relaxation
+        # append the box constraints (beta)
+        A = sparse.vstack([A, sparse.identity(n), -sparse.identity(n)], format="csc")
+        b = np.concatenate([b, beta * np.ones(n), beta * np.ones(n)])
 
-            # create the dual problem
-            Q_dual = A @ A.T / tau
-            c_dual = A @ c / tau + b
+        # create the dual problem
+        Q_dual = (A @ sparse.diags(1 / tau) @ A.T).tocsc()
+        c_dual = A @ (c / tau) + b
+        A_dual = -sparse.identity(m + 2*n, format="csc")
+        b_dual = np.zeros(m + 2*n)
 
-            # solve the dual problem, lambda >= 0 as a bound
-            lambda_optimal = _qp(Q_dual, c_dual, lb=np.zeros(m), solver=qp_solver)
+        # solve the dual problem
+        lambda_optimal = _qp(Q_dual, c_dual, A_dual, b_dual, None, None, None, None, solver=qp_solver)
 
-            # recover the primal solution from the dual solution
-            d = -1/tau * (A.T @ lambda_optimal + c)
-        
-        else:   # solve the dual problem with beta constraints
-
-            # append the box constraints (beta)
-            A = sparse.vstack([A, sparse.identity(n), -sparse.identity(n)], format="csc")
-            b = np.concatenate([b, beta * np.ones(n), beta * np.ones(n)])
-
-            # create the dual problem
-            Q_dual = A @ A.T / tau
-            c_dual = A @ c / tau + b
-            A_dual = -sparse.identity(m + 2*n, format="csc")
-            b_dual = np.zeros(m + 2*n)
-
-            # solve the dual problem
-            lambda_optimal = _qp(Q_dual, c_dual, A_dual, b_dual, None, None, None, None, solver=qp_solver)
-
-            # recover the primal solution from the dual solution
-            d = -1/tau * (A.T @ lambda_optimal + c)
+        # recover the primal solution from the dual solution
+        d = -(A.T @ lambda_optimal + c) / tau
 
 
     else: # solve the primal problem
@@ -177,9 +182,10 @@ def solve_subproblem(
 def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-5, max_iter=500):
     """Direction QP via FISTA on its dual over y ≥ 0 (y ∈ R^m).
 
-    Q = τI makes the Lagrangian minimizer over the box closed-form,
-    d(y) = clip(−(c + Aᵀy)/τ, −β, β), so only the m multipliers are iterated.
-    The dual gradient is A d(y) − b with Lipschitz constant ≤ λ_max(AAᵀ)/τ.
+    Q = diag(τ) makes the Lagrangian minimizer over the box closed-form,
+    d(y) = clip(−(c + Aᵀy)/τ, −β, β) elementwise, so only the m multipliers are
+    iterated. The dual gradient is A d(y) − b with Lipschitz constant
+    ≤ λ_max(A diag(1/τ) Aᵀ).
     Stops when y stops moving, ||Δy|| ≤ tol (1 + ||y||), or after ``max_iter``.
     A residual-based test (||A d(y) − b||) can stall forever at the float32
     rounding floor of length-n dot products; y still settles. Unlike the
@@ -189,11 +195,11 @@ def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-5, max_ite
     float32 rounding.
     """
     t = lambda a: torch.as_tensor(a, dtype=torch.float32, device=device)  # upcasts bf16/fp16 inputs
-    c, A = t(grad_f), t(cgrad)
+    c, A, tau = t(grad_f), t(cgrad), t(tau)
     b = kappa - t(cval)
     row_norm = A.norm(dim=1).clamp_min(1e-12)  # zero rows: b_i ≥ 0, so the row is vacuous
     A, b = A / row_norm[:, None], b / row_norm
-    L = torch.linalg.eigvalsh(A @ A.T)[-1].clamp_min(1e-12) / tau
+    L = torch.linalg.eigvalsh((A / tau) @ A.T)[-1].clamp_min(1e-12)
 
     def d_of(y):
         d = -(c + A.T @ y) / tau

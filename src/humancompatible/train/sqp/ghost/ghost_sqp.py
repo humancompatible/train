@@ -59,8 +59,10 @@ class GhostConfig:
     #: samples drawn per step in the self-contained mode. Unused when tensors
     #: are passed to :meth:`GhostSQP.step`.
     base_batch: int = 1
-    #: QP regularization τ > 0.
-    tau: float = 1.0
+    #: QP regularization τ > 0: a float, or an (n,) tensor of per-coordinate τ_i
+    #: (trainable parameters flattened in ``net.parameters()`` order), e.g. to
+    #: give some parameter groups larger steps than others.
+    tau: float | torch.Tensor = 1.0
     #: Trust-region bound ||d||_∞ ≤ β. Must be None if ``solve_relaxed``,
     #: otherwise None means 10.0.
     beta: float | None = None
@@ -108,7 +110,7 @@ class GhostConfig:
         if self.beta is not None and self.beta < self.rho:
             raise ValueError(f"beta must be greater than or equal to rho, got beta={self.beta}, rho={self.rho}")
 
-        if self.tau <= 0.0:
+        if (torch.as_tensor(self.tau) <= 0).any():
             raise ValueError(f"tau must be positive, got {self.tau}")
         if self.beta is not None and self.beta <= 0.0:
             raise ValueError(f"beta must be positive, got {self.beta}")
