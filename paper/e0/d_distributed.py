@@ -154,13 +154,12 @@ METHODS = {
                                       is_ineq=True, process_group=pg), True),
     "ALM (rho=1)": (lambda m, pg: ALM(m=m, lr=0.1, penalty=1.0, init_duals=0.5,
                                       is_ineq=True, process_group=pg), False),
-    "nuPI": (lambda m, pg: nuPI(m=m, ki=0.1, kp=0.1, nu=0.01, penalty=0.0,
+    "nuPI": (lambda m, pg: nuPI(m=m, ki=0.1, kp=0.1, nu=0.01,
                                 init_duals=0.5, is_ineq=True, process_group=pg), True),
-    "iALM": (lambda m, pg: iALM(m=m, beta=1.0, sigma=1.0, gamma=1.0, init_duals=0.5,
+    "iALM": (lambda m, pg: iALM(m=m, penalty=1.0, sigma=1.0, gamma=1.0, init_duals=0.5,
                                 is_ineq=True, process_group=pg), False),
-    "PBM": (lambda m, pg: PBM(m=m, gamma=0.5, penalty_mult=0.1, delta=1.0,
-                              penalty_update="dimin_adapt", gamma_annealing=False,
-                              penalty_annealing=False, process_group=pg), False),
+    "PBM": (lambda m, pg: PBM(m=m, gamma=0.5, kappa=0.1,
+                              penalty_update="dimin_adapt", process_group=pg), False),
 }
 
 

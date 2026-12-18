@@ -16,7 +16,8 @@ to an existing training loop with a one-line change.
 pip install humancompatible-train
 ```
 
-Requires Python 3.11 or newer. The only dependencies are `torch` and `numpy`.
+Requires Python 3.11 or newer. The dependencies are PyTorch, NumPy, SciPy and
+`qpsolvers` with the OSQP solver, which `GhostSQP` uses for its subproblems.
 
 ## Quick example
 
@@ -70,21 +71,7 @@ pip install "humancompatible-train[examples]"
 
 ## Citing
 
-If you use humancompatible-train in your research, please cite:
-
-```bibtex
-@inproceedings{kliachkin2025humancompatible,
-  title     = {humancompatible.train: Implementing Optimization Algorithms for
-               Stochastically-Constrained Stochastic Optimization Problems},
-  author    = {Kliachkin, Andrii and Lep{\v{s}}ov{\'a}, Jana and Bareilles, Gilles and
-               Mare{\v{c}}ek, Jakub},
-  booktitle = {NeurIPS Workshop on Constrained Optimization for Machine Learning},
-  url       = {https://arxiv.org/abs/2509.21254},
-  year      = {2025}
-}
-```
-
-Please also cite the benchmark paper if you build on its results, and the SPBM paper if
+Please cite the benchmark paper if you build on its results, and the SPBM paper if
 you use `PBM`:
 
 ```bibtex

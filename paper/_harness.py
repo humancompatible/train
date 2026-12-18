@@ -133,7 +133,7 @@ def load_benchmark_module(stem: str):
 def _load_plot_style():
     """The repo's declared single style source for all paper figures."""
     return load_by_path(
-        REPO_ROOT / "benchmark" / "new_bench" / "plotting" / "plot_style.py",
+        REPO_ROOT / "paper" / "plot_style.py",
         "_paper_plot_style",
     )
 

@@ -18,6 +18,7 @@
 
 # set  the grid and seeds variables
 GRID="${GRID:-grid.txt}"
+# SEEDS=(${SEEDS:-0 1 2})
 SEEDS=(${SEEDS:-0 1 2})
 
 # parse the grid file
@@ -43,8 +44,8 @@ if command -v ml >/dev/null 2>&1; then
   ml Optuna/4.6.0-foss-2025b
   ml Transformers/4.57.1-gfbf-2025b gfbf/2025b Python/3.13.5-GCCcore-14.3.0 SciPy-bundle/2025.07-gfbf-2025b PyYAML/6.0.2-GCCcore-14.3.0 tqdm/4.67.1-GCCcore-14.3.0 tokenizers/0.22.1-GCCcore-14.3.0 Safetensors/0.6.2-gfbf-2025b
   source env_empty/bin/activate
-  # pip install "datasets<4.5"
   # pip install ../../
+  # pip install "datasets<4.5"
   # pip install folktables
   # pip install fairret
   # pip install fairml-datasets

@@ -102,16 +102,10 @@ def solve_subproblem(
     AAᵀ/τ and A c/τ + b with torch on ``device``, so only m×m data reaches the
     solver, and solves it to tight tolerances.
 
-    ``qp_solver="torch"`` ignores ``solve_dual`` and solves on ``device`` the
-    m-dimensional dual over y ≥ 0 only, via :func:`_torch_dual`.
-
     Inputs may be ndarrays or tensors. Returns the direction ``d`` as an (n,)
-    tensor on ``device`` (CPU if None), float32 for ``"torch"`` and the relaxed
-    dual, float64 otherwise; raises if the solver fails.
+    tensor on ``device`` (CPU if None), float32 for the relaxed dual, float64
+    otherwise; raises if the solver fails.
     """
-
-    if qp_solver == "torch":
-        return _torch_dual(grad_f, cval, cgrad, kappa, None if solve_relaxed else beta, tau, device)
 
     if solve_dual and solve_relaxed:
         # the dual is m-dimensional: build G = AAᵀ/τ and p on device, send only those m² + m numbers to the solver
@@ -123,12 +117,14 @@ def solve_subproblem(
         if not keep.any():
             return (c / tau).neg_()
         A, b = A[keep] / row_norm[keep, None], b[keep] / row_norm[keep]
-        # in-place / reused temporaries: each n-vector is ~4.6 GiB for an LLM; c and tau may alias caller tensors, so never write to them
         A_tau = A / tau
         G, p = A_tau @ A.T, A_tau @ c + b
         del A_tau
+
+        # compute on CPU only small m×m dual problem, then recover d = −(Aᵀ y + c)/τ on device
         y = _qp(sparse.csc_matrix(_np(G)), _np(p), lb=np.zeros(len(b)), solver=qp_solver,
                 eps_abs=1e-9, eps_rel=1e-9, verbose=False)
+        
         return (A.T @ t(y)).add_(c).div_(tau).neg_()
 
     # prepare the needed results
@@ -183,40 +179,3 @@ def solve_subproblem(
     return torch.as_tensor(d, device=device)
 
 
-def _torch_dual(grad_f, cval, cgrad, kappa, beta, tau, device, tol=1e-5, max_iter=500):
-    """Direction QP via FISTA on its dual over y ≥ 0 (y ∈ R^m).
-
-    Q = diag(τ) makes the Lagrangian minimizer over the box closed-form,
-    d(y) = clip(−(c + Aᵀy)/τ, −β, β) elementwise, so only the m multipliers are
-    iterated. The dual gradient is A d(y) − b with Lipschitz constant
-    ≤ λ_max(A diag(1/τ) Aᵀ).
-    Stops when y stops moving, ||Δy|| ≤ tol (1 + ||y||), or after ``max_iter``.
-    A residual-based test (||A d(y) − b||) can stall forever at the float32
-    rounding floor of length-n dot products; y still settles. Unlike the
-    qpsolvers path, an infeasible QP does not raise: y diverges until ``max_iter``.
-
-    Works in float32: the inputs are minibatch estimates, far noisier than
-    float32 rounding.
-    """
-    t = lambda a: torch.as_tensor(a, dtype=torch.float32, device=device)  # upcasts bf16/fp16 inputs
-    c, A, tau = t(grad_f), t(cgrad), t(tau)
-    b = kappa - t(cval)
-    row_norm = A.norm(dim=1).clamp_min(1e-12)  # zero rows: b_i ≥ 0, so the row is vacuous
-    A, b = A / row_norm[:, None], b / row_norm
-    L = torch.linalg.eigvalsh((A / tau) @ A.T)[-1].clamp_min(1e-12)
-
-    def d_of(y):
-        d = -(c + A.T @ y) / tau
-        return d if beta is None else d.clamp(-beta, beta)
-
-    y = z = torch.zeros_like(b)
-    s = 1.0
-    for _ in range(max_iter):
-        y_new = (z + (A @ d_of(z) - b) / L).clamp_min(0)
-        s_new = (1 + (1 + 4 * s * s) ** 0.5) / 2
-        z = y_new + (s - 1) / s_new * (y_new - y)
-        done = (y_new - y).norm() <= tol * (1 + y.norm())
-        y, s = y_new, s_new
-        if done:
-            break
-    return d_of(y)

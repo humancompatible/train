@@ -74,8 +74,7 @@ class GhostConfig:
     gamma0: float = 0.9
     #: Decay exponent p; any p ∈ (0.5, 1] gives Σγ = ∞, Σγ² < ∞.
     gamma_power: float = 1.0
-    #: Solver name passed to ``qpsolvers``, or ``"torch"`` for the built-in
-    #: dual solver on the model's device (ignores ``solve_dual``).
+    #: Solver name passed to ``qpsolvers``.
     qp_solver: str = "osqp"
     #: Hard wall-clock limit [s] per subproblem; exits the process on timeout
     #: (see above).
@@ -97,14 +96,12 @@ class GhostConfig:
             raise ValueError(f"alpha must be in (0, 1) if monte_carlo_sampling is True, got {self.alpha}")
         if self.alpha is None and self.monte_carlo_sampling is True:
             self.alpha = 0.9
-            print(f"Warning: alpha is not set, using default value of {self.alpha}")
 
 
         if self.beta is not None and self.solve_relaxed is True:
             raise ValueError("beta should be None if solve_relaxed is True, the beta constraint is ignored in the subproblem")
         if self.beta is None and self.solve_relaxed is False: 
             self.beta = 10.0
-            print(f"Warning: beta is not set, using default value of {self.beta}")
         
 
         if self.beta is not None and self.beta < self.rho:
@@ -172,14 +169,13 @@ class GhostSQP:
             rng=None
         ):
         self.net = net
-        # TODO: set self.cfg first and validate it; list() conversion unneeded
-        if (objective_fn is None or constraint_fns is None) and cfg is not None and cfg.monte_carlo_sampling:
+        self.cfg = cfg or GhostConfig()
+        if (objective_fn is None or constraint_fns is None) and self.cfg.monte_carlo_sampling:
             raise ValueError("MLMC direction estimation requires both objective and constraints to be passed as functions.")
         # allow None for both objective and constraint functions to allow user to supply calculated tensors (when not using mlmc)
         self.objective_fn = objective_fn
         self.constraint_fns = constraint_fns if (callable(constraint_fns) or constraint_fns is None) else list(constraint_fns)
         self.sampler = sampler
-        self.cfg = cfg or GhostConfig()
         self.rng = rng if rng is not None else np.random.default_rng()
         self._nu = 0
 
@@ -190,7 +186,6 @@ class GhostSQP:
         return self.cfg.gamma0 / nu ** self.cfg.gamma_power
 
     @torch.no_grad()
-    # TODO: use parameters_to_vector/vector_to_parameters with one tensor conversion
     def _apply_direction(self, d, gamma):
         """In-place update x ← x + γ d, unflattening d across parameters."""
         i = 0
@@ -234,7 +229,6 @@ class GhostSQP:
             sampler=self.sampler,
             cfg=self.cfg,
             rng=self.rng,
-            # TODO: pass a single oracle(batch) callable instead of net/loss/fns
         )
         self._apply_direction(d, gamma)
         info.update(iter=self._nu, gamma=gamma, step_norm=float(d.norm()))

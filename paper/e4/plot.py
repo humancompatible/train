@@ -94,7 +94,7 @@ def main():
 
 
         # save the tokens per second 
-        x = stats[("time_s", "mean")] / 60
+        x = stats[("time_s", "mean")]
         t_max = x.max()
         tokens_per_second_m = TOTAL_TOKENS / (t_max) / 1e3
         tokens_per_second[b["method"]] = tokens_per_second_m
