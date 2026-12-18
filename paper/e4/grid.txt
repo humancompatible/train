@@ -30,11 +30,15 @@
 #--method iALM --set iALM.gamma=1.0 --set iALM.sigma=1.0001 --set iALM.penalty=1.0 --set primal_lr_gates=1.0 --set primal_lr=0.00005
 #--method iALM --set iALM.gamma=1.0 --set iALM.sigma=1.00005 --set iALM.penalty=1.0 --set primal_lr_gates=1.0 --set primal_lr=0.00005
 
---method iALM --set iALM.gamma=0.03  --set iALM.sigma=1.0 --set iALM.penalty=1.0 --set primal_lr_gates=1.0 --set primal_lr=0.00005
---method iALM --set iALM.gamma=0.01  --set iALM.sigma=1.0 --set iALM.penalty=1.0 --set primal_lr_gates=1.0 --set primal_lr=0.00005
---method iALM --set iALM.gamma=0.003 --set iALM.sigma=1.0 --set iALM.penalty=1.0 --set primal_lr_gates=1.0 --set primal_lr=0.00005
+#--method iALM --set iALM.gamma=0.03  --set iALM.sigma=1.0 --set iALM.penalty=1.0 --set primal_lr_gates=1.0 --set primal_lr=0.00005
+#--method iALM --set iALM.gamma=0.01  --set iALM.sigma=1.0 --set iALM.penalty=1.0 --set primal_lr_gates=1.0 --set primal_lr=0.00005
+#--method iALM --set iALM.gamma=0.003 --set iALM.sigma=1.0 --set iALM.penalty=1.0 --set primal_lr_gates=1.0 --set primal_lr=0.00005
 
 # SQP here - no need to benchmark - sqp cannot finish the training
 # --method sqp  --set sqp.solve_dual=True --set sqp.solve_relaxed=True --set sqp.gamma0=0.9 --set sqp.lambda_=0.8 --set batch_size=16 --set per_layer=False
 # --method sqp  --set sqp.solve_dual=False --set sqp.solve_relaxed=True  --set sqp.gamma0=0.9 --set sqp.lambda_=0.8 --set batch_size=16 --set per_layer=False
 # --method sqp --set sqp.solve_dual=False --set sqp.solve_relaxed=False --set sqp.beta=0.9  --set sqp.gamma0=0.9 --set sqp.lambda_=0.8 --set batch_size=16 --set per_layer=False # cannot be solved by osqp
+
+--method sqp --set sqp.qp_solver=osqp --set sqp.solve_relaxed=True --set sqp.tau=1000 --set sqp.gamma0=0.1 --set sqp.gamma_power=0.99 --set sqp.lambda_=0.5 --set batch_size=16 --set per_layer=False
+--method sqp --set sqp.qp_solver=osqp --set sqp.solve_relaxed=True --set sqp.tau=1000 --set sqp.gamma0=0.1 --set sqp.gamma_power=0.99 --set sqp.lambda_=0.4 --set batch_size=16 --set per_layer=False
+--method sqp --set sqp.qp_solver=osqp --set sqp.solve_relaxed=True --set sqp.tau=1000 --set sqp.gamma0=0.1 --set sqp.gamma_power=0.99 --set sqp.lambda_=0.2 --set batch_size=16 --set per_layer=False
