@@ -1,8 +1,0 @@
-name: nupi
-primal_lr: 1.0e-3
-dual:
-  _target_: humancompatible.train.dual_optim.nuPI
-  ki: 0.001
-  kp: 1.
-  nu: 0.99
-  is_ineq: true

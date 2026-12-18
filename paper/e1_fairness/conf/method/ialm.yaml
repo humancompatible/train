@@ -1,8 +1,0 @@
-name: ialm
-primal_lr: 1.0e-3
-dual:                      # no _partial_: train.py passes m to instantiate()
-  _target_: humancompatible.train.dual_optim.iALM
-  lr: 0.05
-  penalty: 1.0
-  sigma: 1.0001
-  is_ineq: true

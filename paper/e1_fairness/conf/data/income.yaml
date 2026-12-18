@@ -1,5 +1,0 @@
-name: income
-states: ["FL"]             # FL, VA are on disk under data/2018/1-Year
-sens_attrs: ["SEX"]
-sampling: "proportional"
-batch_size: 128            # must be divisible by the number of groups when balanced

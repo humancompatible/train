@@ -1,6 +1,0 @@
-# The unconstrained reference: no duals, no constraint in the graph.
-name: adam
-label: "Adam"
-primal:
-  lr: 1.0e-3
-dual: null

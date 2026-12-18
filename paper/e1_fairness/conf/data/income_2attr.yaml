@@ -1,7 +1,0 @@
-# intersectional fairness: one constraint per SEX x MAR combination (10 groups)
-defaults:
-  - income
-  - _self_
-
-name: income_2attr
-sens_attrs: ["SEX", "MAR"]
