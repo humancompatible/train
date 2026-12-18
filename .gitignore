@@ -14,6 +14,7 @@ benchmark/cache
 benchmark/new_bench/multirun
 benchmark/new_bench/env_empty
 paper/multirun/
+*/multirun/
 */plots/
 
 # Generated artifacts
