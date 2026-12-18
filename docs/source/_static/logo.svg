@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="humancompatible.train">
+  <defs>
+    <linearGradient id="hc-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#hc-g)"/>
+  <path d="M10 54 L10 28 Q30 4 54 20 L54 54 Z" fill="#fff" fill-opacity=".16"/>
+  <path d="M10 28 Q30 4 54 20" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M17 49 L23 38 L28 27" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3" stroke-dasharray="0.5 5" stroke-linecap="round"/>
+  <circle cx="31" cy="14" r="5.5" fill="#f97316" stroke="#fff" stroke-width="2.5"/>
+</svg>

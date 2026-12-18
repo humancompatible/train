@@ -1,0 +1,422 @@
+/* humancompatible.train documentation theme, layered on pydata-sphinx-theme. */
+
+:root {
+  --hc-navy: #0a0f1f;
+  --hc-blue: #2563eb;
+  --hc-violet: #7c3aed;
+  --hc-orange: #f97316;
+  --hc-radius: 14px;
+}
+
+html[data-theme="light"] {
+  --pst-color-primary: #2563eb;
+  --pst-color-secondary: #7c3aed;
+  --pst-color-link: #2563eb;
+  --pst-color-link-hover: #1d4ed8;
+  --pst-color-accent: #f97316;
+}
+
+html[data-theme="dark"] {
+  --pst-color-primary: #7aa2ff;
+  --pst-color-secondary: #b39dff;
+  --pst-color-link: #7aa2ff;
+  --pst-color-link-hover: #a9c1ff;
+  --pst-color-accent: #fb923c;
+  --pst-color-background: #0b1020;
+  --pst-color-on-background: #10172a;
+  --pst-color-surface: #141c33;
+}
+
+.navbar-brand .title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.navbar-brand img {
+  height: 1.9rem;
+}
+
+/* ---------------------------------------------------------------- */
+/* Landing page layout                                               */
+/* ---------------------------------------------------------------- */
+
+html:has(.hc-hero),
+body:has(.hc-hero) {
+  overflow-x: clip;
+}
+
+.bd-main:has(.hc-hero) .bd-content {
+  justify-content: center;
+}
+
+.bd-main .bd-content .bd-article-container:has(.hc-hero) {
+  max-width: 72rem;
+  padding: 0 1.5rem;
+  overflow: visible;
+}
+
+.bd-main .bd-content .bd-article-container .bd-article:has(.hc-hero) {
+  padding: 0;
+}
+
+.bd-article:has(.hc-hero) > section > h1,
+.bd-article-container:has(.hc-hero) .bd-header-article,
+.bd-article-container:has(.hc-hero) .prev-next-footer {
+  display: none;
+}
+
+.bd-article:has(.hc-hero) > section > section {
+  margin-top: 4.5rem;
+}
+
+.bd-article:has(.hc-hero) > section > section > h2 {
+  text-align: center;
+  font-size: 2rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.5rem;
+  border: none;
+}
+
+.hc-lead {
+  text-align: center;
+  font-size: 1.1rem;
+  color: var(--pst-color-text-muted);
+  max-width: 44rem;
+  margin: 0 auto 2.25rem;
+}
+
+/* ---------------------------------------------------------------- */
+/* Hero                                                              */
+/* ---------------------------------------------------------------- */
+
+.bd-article div.docutils.container.hc-hero {
+  position: relative;
+  max-width: none;
+  margin: 0 calc(50% - 50vw);
+  padding: 5rem 1.5rem 5.5rem;
+  color: #e6eaf5;
+  background:
+    radial-gradient(900px 480px at 88% -10%, rgba(124, 58, 237, 0.55), transparent 65%),
+    radial-gradient(800px 520px at -5% 110%, rgba(37, 99, 235, 0.55), transparent 65%),
+    var(--hc-navy);
+  overflow: hidden;
+}
+
+.hc-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
+  pointer-events: none;
+}
+
+.bd-article div.docutils.container.hc-hero-inner {
+  position: relative;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 3.5rem;
+  align-items: center;
+}
+
+@media (max-width: 960px) {
+  .bd-article div.docutils.container.hc-hero {
+    padding: 3.5rem 1.25rem 4rem;
+  }
+  .bd-article div.docutils.container.hc-hero-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+}
+
+.hc-eyebrow {
+  display: inline-block;
+  margin: 0 0 1.25rem;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #c7d2fe;
+}
+
+.hc-hero h1.hc-hero-title {
+  margin: 0 0 1.25rem;
+  font-size: clamp(2.3rem, 4.6vw, 3.6rem);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+
+.hc-grad {
+  background: linear-gradient(90deg, #93c5fd 0%, #c4b5fd 55%, #fdba74 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hc-hero-lead {
+  max-width: 34rem;
+  font-size: 1.15rem;
+  line-height: 1.6;
+  color: #b8c1d9;
+  margin: 0 0 2rem;
+}
+
+.hc-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.75rem;
+}
+
+.hc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.7rem 1.3rem;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.98rem;
+  text-decoration: none !important;
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.hc-btn:hover {
+  transform: translateY(-1px);
+}
+
+.hc-btn--primary,
+.hc-btn--primary:visited {
+  color: #fff !important;
+  background: linear-gradient(135deg, var(--hc-blue), var(--hc-violet));
+  box-shadow: 0 8px 24px -8px rgba(79, 70, 229, 0.7);
+}
+
+.hc-btn--primary:hover {
+  box-shadow: 0 12px 28px -8px rgba(79, 70, 229, 0.9);
+}
+
+.hc-btn--secondary,
+.hc-btn--secondary:visited {
+  color: #e6eaf5 !important;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.hc-btn--secondary:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+/* pip install chip */
+.hc-hero div.hc-install {
+  display: inline-block;
+  margin: 0;
+  max-width: 100%;
+}
+
+.hc-hero div.hc-install,
+.hc-hero div.hc-install .highlight {
+  background: transparent !important;
+}
+
+.hc-hero div.hc-install pre {
+  margin: 0;
+  padding: 0.65rem 3rem 0.65rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35) !important;
+  color: #e6eaf5;
+  font-size: 0.92rem;
+  box-shadow: none;
+}
+
+.hc-hero div.hc-install pre::before {
+  content: "$ ";
+  color: var(--hc-orange);
+}
+
+.hc-hero div.hc-install .copybtn {
+  opacity: 0.8;
+  color: #e6eaf5;
+  background: transparent;
+  border: none;
+}
+
+/* Code window */
+.hc-window {
+  border-radius: var(--hc-radius);
+  background: #0d1326;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 30px 80px -20px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(124, 58, 237, 0.15);
+  overflow: hidden;
+}
+
+.hc-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.7rem 1rem;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.hc-window-bar i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #3a4366;
+}
+
+.hc-window-bar i:nth-child(1) { background: #ff5f57; }
+.hc-window-bar i:nth-child(2) { background: #febc2e; }
+.hc-window-bar i:nth-child(3) { background: #28c840; }
+
+.hc-window-bar span {
+  margin-left: 0.6rem;
+  font-family: var(--pst-font-family-monospace);
+  font-size: 0.78rem;
+  color: #8a94b3;
+}
+
+pre.hc-window-code {
+  margin: 0;
+  padding: 1.25rem 1.4rem;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: #d6dcf0;
+  font-size: 0.8rem;
+  line-height: 1.7;
+  overflow-x: auto;
+}
+
+.hc-window-code .k { color: #c792ea; }
+.hc-window-code .f { color: #82aaff; }
+.hc-window-code .n { color: #f78c6c; }
+.hc-window-code .c { color: #6b7699; font-style: italic; }
+.hc-window-code .hl {
+  display: inline-block;
+  margin: 0 -0.5rem;
+  padding: 0 0.5rem;
+  border-radius: 4px;
+  background: rgba(249, 115, 22, 0.12);
+  box-shadow: inset 2px 0 0 var(--hc-orange);
+}
+
+/* ---------------------------------------------------------------- */
+/* Cards                                                             */
+/* ---------------------------------------------------------------- */
+
+.bd-content .sd-card {
+  border: 1px solid var(--pst-color-border);
+  border-radius: var(--hc-radius);
+  background: var(--pst-color-on-background);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.bd-content .sd-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--pst-color-primary) 45%, var(--pst-color-border));
+  box-shadow: 0 14px 34px -14px rgba(37, 99, 235, 0.35);
+}
+
+.bd-content .sd-card .sd-card-body {
+  background: transparent;
+  padding: 1.4rem 1.5rem;
+}
+
+.bd-content .sd-card .sd-card-title {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-bottom: 0.5rem;
+}
+
+.bd-content .sd-card .sd-card-title .sd-octicon {
+  display: block;
+  box-sizing: content-box;
+  padding: 0.55rem;
+  margin-bottom: 0.9rem;
+  border-radius: 10px;
+  color: var(--pst-color-primary);
+  background: color-mix(in srgb, var(--pst-color-primary) 12%, transparent);
+}
+
+.bd-content .sd-card .sd-card-text {
+  color: var(--pst-color-text-muted);
+  font-size: 0.95rem;
+}
+
+.bd-content .sd-card .sd-card-footer {
+  border-top: none;
+  background: transparent !important;
+  padding: 0 1.5rem 1.2rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--pst-color-primary);
+}
+
+/* ---------------------------------------------------------------- */
+/* Algorithms table                                                  */
+/* ---------------------------------------------------------------- */
+
+table.hc-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--pst-color-border);
+  border-radius: var(--hc-radius);
+  overflow: hidden;
+}
+
+table.hc-table th,
+table.hc-table td {
+  padding: 0.8rem 1.1rem;
+  border: none;
+  border-bottom: 1px solid var(--pst-color-border);
+  vertical-align: middle;
+}
+
+table.hc-table thead th {
+  background: var(--pst-color-surface);
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--pst-color-text-muted);
+}
+
+table.hc-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+table.hc-table tbody tr:hover {
+  background: color-mix(in srgb, var(--pst-color-primary) 5%, transparent);
+}
+
+@media (max-width: 420px) {
+  .hc-hero div.hc-install pre {
+    font-size: 0.8rem;
+  }
+}
+
+/* Long identifiers inside cards wrap instead of overflowing. */
+.bd-content .sd-card code {
+  overflow-wrap: anywhere;
+}
+
+/* Center an incomplete last row of example cards. */
+.hc-examples .sd-row {
+  justify-content: center;
+}

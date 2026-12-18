@@ -1,5 +1,5 @@
-sphinx
+sphinx>=8
+pydata-sphinx-theme>=0.16
+sphinx-design>=0.6
+sphinx-copybutton
 myst-nb
-.
-furo
-sphinx_rtd_theme

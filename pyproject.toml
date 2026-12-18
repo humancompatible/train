@@ -4,30 +4,58 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "humancompatible-train"
-version = "0.3.2"
+version = "0.5.0"
 dependencies = [
     "torch",
     "numpy",
+    # GhostSQP solves a small QP (qpsolvers + OSQP) and an LP (scipy) at every step.
+    "qpsolvers[osqp]",
+    "scipy",
 ]
 requires-python = ">= 3.11"
 authors = [
     {name = "Andrii Kliachkin", email = "kliacand@fel.cvut.cz"},
-    {name = "Gilles Bareilles"},
     {name = "Adam Bosak"},
+    {name = "Gilles Bareilles"},
     {name = "Jana Lepsova"},
     {name = "Jakub Marecek"},
 ]
 maintainers = [
-    {name = "Andrii Kliachkin", email = "kliacand@fel.cvut.cz"}
+    {name = "Andrii Kliachkin", email = "kliacand@fel.cvut.cz"},
+    {name = "Adam Bosak", email = "bosakad1@fel.cvut.cz"},
 ]
 description = "PyTorch-based package for constrained training of neural networks"
 readme = "README.md"
+license = "Apache-2.0"
+keywords = ["constrained-optimization", "pytorch", "fairness", "lagrangian", "machine-learning"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Homepage = "https://github.com/humancompatible/train"
+Repository = "https://github.com/humancompatible/train"
+Issues = "https://github.com/humancompatible/train/issues"
+Documentation = "https://humancompatible-train.readthedocs.io"
 
 [project.optional-dependencies]
 examples = ["ipykernel", "ipympl", "fairret", "folktables", "scikit-learn", "matplotlib"]
-benchmark = ["fairret", "matplotlib", "pandas", "folktables", "pot", "hydra", "omegaconf"]
-ghost = ["qpsolvers", "scipy"]
-certify = ["scipy", "python-flint", "sympy"]
-
-[tool.setuptools.package-data]
-"humancompatible.train.certify" = ["ibex_pieces.cpp", "README.md"]
+# `hydra-core` is the distribution this repo imports. `hydra` on PyPI is an unrelated 2016
+# project, which is what the lockfile had been resolving to (uv.lock pinned Hydra 2.5).
+benchmark = ["fairret", "matplotlib", "pandas", "folktables", "pot", "hydra-core", "omegaconf"]
+# The hyperparameter sweeps in paper/tune.py. The submitit launcher is what `-m
+# hydra/launcher=slurm` needs; the basic sweeper covers the local case with no plugin.
+# hydra-optuna-sweeper is deliberately absent: its 1.2.0 release requires optuna<3.0.0.
+paper = ["hydra-core", "omegaconf", "hydra-submitit-launcher"]
+fairness = ["fairret"]
+# Cross-validation against another library (paper/e0/e_cooper.py,
+# tests/test_cooper_parity.py). Pinned to a floor because E0e's claims are about
+# specific update orderings in Cooper's optimizer classes.
+compare = ["cooper-optim>=1.0.1"]

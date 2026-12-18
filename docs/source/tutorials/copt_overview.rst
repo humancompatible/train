@@ -1,76 +1,133 @@
 Constrained Optimization Overview
 =================================
 
-This tutorial provides an overview of constrained optimization problems, and how this relates to Deep Learning. We will cover problem formulation, ....
+This page introduces the problems that ``humancompatible.train`` solves and the methods it
+uses to solve them.
 
+Problem
+-------
 
-Formulation
----------------
-
-In `humancompatible-train`, and in Constrained Machine Learning more generally, we are interested in solving problems of the form:
-
-.. math:: 
-    \min_{x\in\mathbb{R}^n} \quad & \mathbb{E}[f(x,\xi)] \\
-    \text{s.t.} \quad & \mathbb{E}[g(x,\xi)] \leq 0, \\
-    & \mathbb{E}[h(x,\xi)] = 0, \\
-
-where :math:`f` is the **objective function** we want to minimize, :math:`g` are the **inequality constraints**, and :math:`h` are the **equality constraints**. The expectation is taken over some random variable :math:`\xi`, which represents the data.
-
-You may recognize the first line of the above formula as the standard formulation of a machine learning problem, where we want to **minimize the expected loss** over the data.
-We then introduce **constraints** -- they could express anything from some bounds on the weights of the model, or a requirement on the model's predictions to satisfy some fairness criterion, to the boundary conditions of a physical system.
-
-
-.. note::
-    - As is standard in the field, we adopt the convention of writing the constraints as :math:`g(x) \leq 0`, and :math:`h(x) = 0`. This is just a notational choice, and does not affect the generality of the formulation. It is trivial to transform :math:`g(x) \geq 0` into :math:`-g(x) \leq 0`, or :math:`h(x) = \epsilon` into :math:`g(x) - \epsilon = 0` for some :math:`\epsilon`. We refer to this :math:`\epsilon` as the constraint **bound**, or **threshold**.
-    - It is also easy to switch between equality and inequality constraints: to get :math:`g(x) = 0`, one can set :math:`-g(x) \leq 0` and :math:`g(x) \leq 0` simultaneously. In fact, different algorithms are designed to handle either equality or inequality constraints natively, but it is trivial to switch between the two. We shall see more concrete examples later on.
-
-
-Solving Constrained Problems
---------------------------------
-
-We know that to solve an unconstrained optimization problem, we can use gradient descent, or any of its myriad variants. But how do we solve a constrained optimization problem?
-
-The Constrained Machine Learning field seems to have converged on **Lagrangian-based methods**, which utilize the Lagrangian function to transform the **constrained** problem into an **unconstrained** one.
-
-Going forward in this tutorial, we will focus on the **deterministic case** to simplify notation; the stochastic case is more complex, but utilizes the same principles (think full-batch vs. mini-batch Gradient Descent). For more rigorous mathematical treatment of the stochastic case, see **TODO**, as well as the references included in the documentation for each of the algorithms.
-
-So, we have the following constrained problem:
-
-.. math:: 
-    \min_{x\in\mathbb{R}^n} \quad & f(x,\xi) \\
-    \text{s.t.} \quad & g(x,\xi) \leq 0, \\
-    & h(x,\xi) = 0, \\
-
-In a deterministic case, the Lagrangian function is defined as follows:
+Constrained machine learning problems are commonly formulated as statistical optimization
+problems
 
 .. math::
-     \mathcal{L}(x, \lambda, \mu) = f(x) + \lambda^T g(x) + \mu^T h(x)
 
-where :math:`\lambda` is the Lagrange multiplier associated with the constraint :math:`g(x) \leq 0`, and :math:`\mu` is the Lagrange multiplier associated with the constraint :math:`h(x) = 0`.
+   \min_{x \in \mathbb{R}^n} \; F(x) := \mathbb{E}\big[f(x, \xi)\big]
+   \quad \text{subject to} \quad G(x) := \mathbb{E}\big[g(x, \zeta)\big] \le 0,
 
-It is then possible to show that the original **constrained** problem is equivalent to the following **unconstrained** problem:
+where :math:`x` are the network weights, :math:`f` is the loss, and
+:math:`g\colon \mathbb{R}^n \times Z \to \mathbb{R}^m` returns the values of :math:`m`
+constraints; the inequality is componentwise. The random variables :math:`\xi` and
+:math:`\zeta` stand for the data on which the objective and the constraints are evaluated.
+The constraints can express, for example, a fairness requirement, a physical law, or a
+bound on the size of the model.
+
+- **Bounds.** A requirement :math:`G_i(x) \le \varepsilon` is written as
+  :math:`G_i(x) - \varepsilon \le 0`; :math:`\varepsilon` is the **bound** of the
+  constraint.
+- **Equality constraints.** :math:`G_i(x) = 0` is equivalent to the two inequality
+  constraints :math:`G_i(x) \le 0` and :math:`-G_i(x) \le 0`. ``ALM``, ``iALM`` and
+  ``nuPI`` also accept equality constraints directly (``is_ineq=False``); ``PBM`` and
+  ``GhostSQP`` handle inequality constraints only.
+
+Stochastic estimates
+--------------------
+
+The expectations cannot be computed exactly. At every step, the methods use the minibatch
+estimates
 
 .. math::
-    \min_{x\in\mathbb{R}^n} \max_{\lambda \geq 0, \mu} \mathcal{L}(x, \lambda, \mu)
 
+   \bar f(x) = \frac{1}{B} \sum_{j=1}^{B} f(x, \xi_j), \qquad
+   \bar g(x) = \frac{1}{B} \sum_{j=1}^{B} g(x, \zeta_j),
 
-We refer to the original problem as the **primal problem**, with :math:`x` as the **primal variables**, and to the transformed problem as the **dual problem**, with :math:`\lambda` and :math:`\mu` as the **dual variables**. The dual problem is unconstrained, and can be solved using a clever application of standard optimization techniques.
+and their gradients :math:`\nabla \bar f` and :math:`\nabla \bar g`, computed by
+backpropagation. Not only the gradients but also the constraint values are therefore noisy.
+For neural networks, :math:`f` and :math:`g` are in general neither convex nor smooth.
+Convergence guarantees require additional assumptions, such as (weak) convexity, linear
+constraints, or constraint qualifications; without them, none of the methods is guaranteed
+to converge.
 
-In particular, we can use **alternating updates**: fix the primal variables, and optimize the dual variables using gradient ascent; then fix the dual variables, and optimize the primal variables using gradient descent. This process is repeated until convergence.
+Primal-dual methods
+-------------------
 
-In `humancompatible-train`, we implement several variants of this approach, based on methods present in the literature. For more details, see the corresponding documentation; for now, it is important to understand that they are all based on the same principle of alternating updates to the primal and dual variables.
-
-In the simplest case of the Lagrangian method, this gives us the following update rules:
+Primal-dual methods combine the objective and the constraints in the sampled Lagrangian
 
 .. math::
-    \lambda_{t+1} & = \lambda_t + \beta \nabla_\lambda \mathcal{L}(x_{t}, \lambda_t, \mu_t) = \lambda_t + \beta g(x_{t}) \\
-    \mu_{t+1} & = \mu_t + \gamma \nabla_\mu \mathcal{L}(x_{t}, \lambda_t, \mu_t) = \mu_t + \gamma h(x_{t}) \\
-    x_{t+1} & = x_t - \alpha \nabla_x \mathcal{L}(x_t, \lambda_{t+1}, \mu_{t+1})
 
-where :math:`\alpha`, :math:`\beta`, and :math:`\gamma` are the learning rates for the primal and dual variables, respectively.
+   \bar{\mathcal{L}}(x, y) = \bar f(x) + y^\top \bar g(x),
 
-.. note::
-    - The above update rules are for the simplest variant of the Lagrangian method. The methods implemented in this package are all more complex. Even beyond our implementation, one can (and sometimes should!) modify the update rules by e.g. tweaking the training loop code, as we show in the :doc:`tips` tutorial.
-    - The Lagrangian approach is by far not the only way to do constrained optimization. It is, however, the best fit for a large-scale deep learning setting thanks to its "alternating updates" interpretation, which allows one to use well-established first-order iterative algorithms. We are still looking to implement other families of methods in `humancompatible-train`, such as SQP-based solvers!
+with one multiplier :math:`y_i \ge 0` per constraint. The simplest method alternates a
+projected gradient-ascent step on the multipliers and a gradient-descent step on the
+weights:
 
-In our package, the `dual optimizers` handle the updates to the dual variables, while the primal updates are handled by the standard PyTorch optimizers. This allows for seamless integration of constraints into the training loop, as we will see in the next tutorial.
+.. math::
+
+   y_{k+1} &\leftarrow \big[y_k + \eta_\text{dual}\, \bar g(x_k)\big]_+, \\
+   x_{k+1} &\leftarrow x_k - \eta_\text{primal} \nabla_x \bar{\mathcal{L}}(x_k, y_{k+1}),
+
+where :math:`[\,\cdot\,]_+ = \max(0, \cdot)` componentwise and
+:math:`\eta_\text{primal}, \eta_\text{dual} > 0` are learning rates. The multiplier of a
+violated constraint (:math:`\bar g_i(x_k) > 0`) grows, which increases the weight of that
+constraint in the Lagrangian; the multiplier of a satisfied constraint shrinks, down to
+zero. For equality constraints, the projection is dropped:
+:math:`y_{k+1} \leftarrow y_k + \eta_\text{dual}\, \bar g(x_k)`.
+
+The weights are updated with the *updated* multipliers :math:`y_{k+1}`. This alternating
+scheme has been shown to reduce oscillations compared to the simultaneous one, which uses
+:math:`y_k`.
+
+In the package
+--------------
+
+Every primal-dual method in the package has the same structure as the Lagrangian method
+above, split between two optimizers:
+
+- A **dual optimizer**, a subclass of ``DualOptimizer``, performs the dual step.
+  ``update_forward(loss, constraints)`` updates its dual variables from
+  :math:`\bar g(x_k)` and returns a scalar surrogate of the constrained problem. For the
+  Lagrangian method above, the dual variables are the multipliers and the surrogate is
+  :math:`\bar{\mathcal{L}}(x_k, y_{k+1})`; the other methods use other surrogates and dual
+  updates, listed below. Calling ``forward(loss, constraints)``, which builds the
+  surrogate at the current dual variables, before the primal step and
+  ``update(constraints)`` after it gives the simultaneous scheme instead.
+- **Any PyTorch optimizer**, such as SGD or Adam, performs the primal step on the
+  surrogate.
+
+Optionally, the primal optimizer can be wrapped in ``MoreauEnvelope``. Before each primal
+step, it adds the gradient of the proximal term :math:`\frac{\mu}{2} \|x - z\|^2`, which pulls
+the weights towards :math:`z`, an exponential moving average of past iterates,
+:math:`z \leftarrow (1 - \beta)\, z + \beta\, x_k`. This proximal smoothing is used by smoothed
+primal-dual methods, and it works with any dual optimizer. 
+
+The dual optimizers differ in the surrogate they return and in how they update the dual
+variables:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 40 46
+
+   * - Class
+     - Surrogate
+     - Dual update
+   * - ``ALM``
+     - Lagrangian; augmented Lagrangian if ``penalty > 0``
+     - projected gradient ascent, as above
+   * - ``iALM``
+     - augmented Lagrangian with penalty :math:`\beta_k`, multiplied by ``sigma`` at every
+       step
+     - gradient ascent with step size :math:`\min\{\beta_k, \gamma / \|\bar g(x_k)\|\}`
+   * - ``nuPI``
+     - Lagrangian
+     - PI controller, which generalizes gradient ascent with momentum
+   * - ``PBM``
+     - penalty-barrier function :math:`\bar f(x) + \sum_i y_i p_i\, \varphi(\bar g_i(x) / p_i)`
+     - multiplicative update of the multipliers, and an update of the penalties :math:`p_i`
+
+New methods can be added by subclassing ``DualOptimizer``; see :doc:`custom_algorithms`.
+
+``GhostSQP`` takes a different approach: it has no multipliers and replaces the PyTorch
+optimizer. At every step, it solves a quadratic program for a search direction that
+decreases the loss subject to the linearized constraints; see :doc:`ghost_sqp_fairness`.
+
+:doc:`basic_usage` shows the training loop in practice.

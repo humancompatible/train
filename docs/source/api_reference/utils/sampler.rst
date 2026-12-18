@@ -1,6 +1,6 @@
-BalancedBatchSampler
-====================
-
+Batch Samplers
+==============
 
 .. autoclass:: humancompatible.train.fairness.utils.BalancedBatchSampler
-    :members:
+
+.. autoclass:: humancompatible.train.fairness.utils.ProportionalBatchSampler

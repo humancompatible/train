@@ -1,363 +1,282 @@
 import torch
+import torch.distributed as dist
 from torch.nn import Parameter
-from torch.optim import Optimizer
-from typing import Any, Tuple
-from torch import clamp_, Tensor
+from typing import Any, Optional, Tuple
+from torch import Tensor
+
+from .alm import _add_hpr_terms, _hpr_direction, _update_c_buffers
+from .base import DualOptimizer
 
 # cite: Stochastic inexact augmented Lagrangian method for nonconvex expectation constrained optimization
 # https://link.springer.com/content/pdf/10.1007/s10589-023-00521-z.pdf
 
 
-class iALM(Optimizer):
+class iALM(DualOptimizer):
     def __init__(
         self,
         m: int = None,
-        beta: float = 1.0,
         sigma: float = 1.0,
         gamma: float = 1.0,
         init_duals: float | Tensor = None,
         penalty: float = 1.0,
         *,
-        dual_range: Tuple[float, float] = (-100., 100.),
+        dual_range: Tuple[float, float] = (-100.0, 100.0),
         momentum: float = 0.0,
-        dampening: float = 0.0,
+        dampening: Optional[float] = None,
         is_ineq: bool = False,
-        ctol: float = 1e-4,
         device=None,
+        process_group: Optional[dist.ProcessGroup] = None,
+        name: Optional[str] = None,
     ) -> None:
-        """
-        A wrapper over a PyTorch`Optimizer` that works on the dual maximization tasks according to the Augmented Lagrangian rule. Creates and updates dual variables.
 
-        :param m: Number of constraints (determines the number of dual variables to create)
-        :type m: int
-        :param beta: Dual variable update rate.
-        :type beta: float
-        :param sigma: Multiplier for increasing`beta`.
-        :type sigma: float
-        :param gamma: Penalty update parameter.
-        :type gamma: float
-        :param init_duals: Initial values for the new dual variables. Defaults to 0 for all.
-        :type init_duals: float | Tensor
-        :param penalty: Augmented Lagrangian penalty parameter. Defaults to`1.`
-        :type penalty: float
-        :param dual_range: Safeguarding range for dual variables; they will be`clamp`-ed to this range.
-        :type dual_range: Tuple[float, float]
-        :param momentum: Momentum/Smoothing factor for dual variables. Equivalent to SGD momentum. Set to `0` to disable.
-        :type momentum: float
-        :param dampening: Dampening for momentum. Equivalent to SGD dampening. Set to `0` to disable.
-        :type dampening: float
-        :param ctol: Constraint tolerance; value that allows tiny violations of constraints to account for noise.
-        :type ctol: float
-        """
-
-        if momentum > 0 and dampening == 0:
-            dampening = momentum
-
-        # self.dual_range = dual_range
-
-        # self.beta = beta
-        self.penalty = penalty
-        # self.gamma = gamma
-        # self.sigma = sigma
-        # self.ctol = ctol
-
-        duals, defaults = _init_constraint_group(
-            m, beta, sigma, gamma, momentum, dampening, init_duals, dual_range, is_ineq, device
+        params, settings = self._make_group(
+            m,
+            penalty,
+            sigma,
+            gamma,
+            momentum,
+            dampening,
+            init_duals,
+            dual_range,
+            is_ineq,
+            device,
+        )
+        if name is not None:
+            settings["name"] = name
+        super().__init__(
+            [{"params": params, **settings}],
+            # penalty/sigma/gamma are tensors in the group, which _scalar_defaults
+            # drops, so later groups inherit them from these floats instead.
+            {
+                **self._scalar_defaults(settings),
+                "penalty": penalty,
+                "sigma": sigma,
+                "gamma": gamma,
+            },
+            process_group=process_group,
         )
 
-        super().__init__(duals, defaults)
+    @classmethod
+    def _make_group(
+        cls,
+        m: int = None,
+        penalty: float = None,
+        sigma: float = None,
+        gamma: float = None,
+        momentum: float = None,
+        dampening: float = None,
+        init_duals: float | Tensor = None,
+        dual_range: Tuple[float, float] = None,
+        is_ineq: bool = None,
+        device=None,
+    ):
+        if momentum is not None and (momentum < 0 or momentum > 1):
+            raise ValueError(f"`momentum`must be within [0,1]; got {momentum}")
 
-    @property
-    def duals(self) -> Tensor:
-        """
-        :return: Dual variables, concatenated into a single tensor.
-        :rtype: Tensor
-        """
-        return torch.cat([group["params"][0] for group in self.param_groups])
+        # Default dampening to momentum (EMA) when unset and momentum > 0; else 0.
+        if dampening is None:
+            dampening = momentum if (momentum is not None and momentum > 0) else 0.0
+
+        duals, settings = cls._base_group(m, init_duals, dual_range, is_ineq, device)
+        settings.update(
+            {
+                # penalty is advanced in place by the sigma schedule, so it is a
+                # tensor rather than a plain float.
+                "penalty": Parameter(torch.tensor(penalty), requires_grad=False),
+                "sigma": Parameter(torch.tensor(sigma), requires_grad=False),
+                "gamma": Parameter(torch.tensor(gamma), requires_grad=False),
+                "momentum": momentum,
+                "dampening": dampening,
+                "momentum_buffer": torch.zeros_like(
+                    duals.data, requires_grad=False, device=device
+                ),
+            }
+        )
+        return [duals], cls._drop_none(settings)
 
     def add_constraint_group(
         self,
         m: int = None,
-        beta: float = 1.0,
-        sigma: float = 1.0,
-        gamma: float = 1.0,
-        momentum: float = None,
-        dampening: float = None,
+        sigma: float = None,
+        gamma: float = None,
         init_duals: Tensor = None,
+        penalty: float = None,
+        momentum: float = None,
+        dampening: Optional[float] = None,
         dual_range: tuple[float, float] = None,
-        is_ineq: bool = False,
-        device = None
+        is_ineq: bool = None,
+        device=None,
+        *,
+        name: str = None,
     ) -> None:
         """
         Allows to add a group of dual variables with separate initial values and learning rates.
 
         :param m: Size of group (number of dual variables to add)
         :type m: int
-        :param beta: Dual variable update rate
-        :type beta: float
-        :param sigma: Multiplier for increasing `beta`
+        :param sigma: Multiplier for increasing `penalty`
         :type sigma: float
-        :param gamma: Penalty update parameter
+        :param gamma: Numerator of the step-size cap :math:`\\gamma / \\|\\bar g(x_k)\\|`.
         :type gamma: float
+        :param init_duals: Initial values for the new dual variables. Defaults to 0 (not inherited from the optimizer).
+        :type init_duals: Tensor
+        :param penalty: Initial penalty :math:`\\beta_0`: the coefficient of the quadratic penalty term and a cap on the dual step size. Multiplied by ``sigma`` after every dual update.
+        :type penalty: float
         :param momentum: Momentum for dual variable updates
         :type momentum: float
-        :param dampening: Dampening for momentum
+        :param dampening: Dampening for momentum. If unset while ``momentum`` is given, defaults to ``momentum`` (EMA).
         :type dampening: float
-        :param init_duals: Initial values for the new dual variables
-        :type init_duals: Tensor
         :param dual_range: After each dual update, the dual variables will be clamped to this range.
         :type dual_range: Tuple[float, float]
-        :param is_ineq: Whether to treat the constraints as equality or inequality. If`True`, dual variables will be relaxed on strict satisfaction and lower-bounded by `max(dual_range[0], 0)`.
+        :param is_ineq: Whether to treat the constraints as equality or inequality. If ``True``, dual variables will be relaxed on strict satisfaction and lower-bounded by `max(dual_range[0], 0)`.
         :type is_ineq: bool
+        :param device: Device for the new dual variables. Defaults to the device of the first group.
+        :type device: torch.device, optional
+        :param name: Name for this group, used when passing constraints as a mapping. Defaults to `group<k>`.
+        :type name: str
+
+        .. note::
+            Parameters left unset default to the values given when creating the
+            optimizer, except ``init_duals``.
         """
-        duals, settings_dict = _init_constraint_group(
-            m, beta, sigma, gamma, momentum, dampening, init_duals, dual_range, is_ineq, device
+        d = self.defaults
+        penalty = d["penalty"] if penalty is None else penalty
+        sigma = d["sigma"] if sigma is None else sigma
+        gamma = d["gamma"] if gamma is None else gamma
+        # Resolved together: _make_group defaults dampening to momentum, which
+        # must be the inherited momentum, not None.
+        if momentum is None:
+            momentum = d.get("momentum")
+            if dampening is None:
+                dampening = d.get("dampening")
+        if is_ineq is None:
+            is_ineq = d["is_ineq"]
+        if dual_range is None:
+            dual_range = d.get("dual_range")
+        if device is None:
+            device = self._device
+
+        params, settings = self._make_group(
+            m,
+            penalty,
+            sigma,
+            gamma,
+            momentum,
+            dampening,
+            init_duals,
+            dual_range,
+            is_ineq,
+            device,
         )
-        param_group_dict = {"params": duals, **settings_dict}
-        self.add_param_group(param_group_dict)
+        if name is not None:
+            settings["name"] = name
+        self.add_param_group({"params": params, **settings})
 
-    def forward(self, loss: Tensor, constraints: Tensor) -> Tensor:
-        """
-        Calculates and returns the Augmented Lagrangian.
+    ##### actual method #####
 
-        :param loss: Loss (objective function) value
-        :type loss: Tensor
-        :param constraints: Tensor of constraint values
-        :type constraints: Tensor
-        :return: Lagrangian
-        :rtype: Tensor
-        """
-        lagrangian = torch.zeros_like(loss)
-        lagrangian.add_(loss)
+    def _dual_update(self, group: dict[str, Any], c: Tensor) -> None:
+        momentum = group.get("momentum", 0.0)
+        buffer = group.get("momentum_buffer")
 
-        offset = 0
-        for group in self.param_groups:
-            duals, beta, group_constraints = _process_constraint_group_ialm(group, offset, constraints, update_duals=False)
-            lagrangian.add_(duals @ group_constraints)
-            offset += len(duals)
+        if group.get("is_ineq"):
+            c = _hpr_direction(group["params"][0], c, group["penalty"])
 
-        # Use beta from first group for penalty term
-        beta = self.param_groups[0]["beta"]
-        lagrangian.add_(0.5 * beta * torch.dot(constraints, constraints))
+        if momentum > 0:
+            _update_c_buffers(c, momentum, group.get("dampening", 0.0), buffer)
 
-        return lagrangian
-
-    def update(self, constraints: Tensor) -> None:
-        """
-        Updates the dual variables
-
-        :param constraints: Tensor of constraint values
-        :type constraints: Tensor
-        """
-        offset = 0
-        for group in self.param_groups:
-            _process_constraint_group_ialm(group, offset, constraints, update_duals=True)
-            offset += len(group["params"][0])
-
-        # Update beta by sigma for each group
-        for group in self.param_groups:
-            group["beta"].mul_(group["sigma"])
-
-    # evaluate the Lagrangian and update the dual variables
-    def forward_update(self, loss: Tensor, constraints: Tensor) -> Tensor:
-        """
-        Combines `forward` and `update`; slightly faster.
-
-        :param loss: Loss (objective function) value
-        :type loss: Tensor
-        :param constraints: Tensor of constraint values
-        :type constraints: Tensor
-        :return: Lagrangian
-        :rtype: Tensor
-        """
-        lagrangian = torch.zeros_like(loss)
-        lagrangian.add_(loss)
-
-        offset = 0
-        for group in self.param_groups:
-            duals, beta, group_constraints = _process_constraint_group_ialm(group, offset, constraints, update_duals=True)
-            lagrangian.add_(duals @ group_constraints)
-            offset += len(duals)
-
-        # Use beta from first group for penalty term
-        beta = self.param_groups[0]["beta"]
-        lagrangian.add_(
-            0.5 * beta * torch.dot(constraints, constraints)
+        _update_duals(
+            group["params"][0],
+            group.get("penalty"),
+            group.get("gamma"),
+            buffer if momentum > 0 else c,
         )
 
-        # Update beta by sigma for each group
-        for group in self.param_groups:
-            group["beta"].mul_(group["sigma"])
+    def _add_constraint_contributions(
+        self, lagrangian: Tensor, group: dict[str, Any], snapshot: Any, c: Tensor
+    ) -> None:
+        # On updating steps the penalty has already been advanced by _post_update.
+        _add_hpr_terms(lagrangian, snapshot, c, group["penalty"], group.get("is_ineq"))
 
-        return lagrangian
-
-    def state_dict(self) -> dict[str, Any]:
-
-        state_dict = super().state_dict()
-        state_dict["state"]["penalty"] = self.penalty
-        # state_dict["state"]["dual_range"] = self.dual_range
-        # save params themselves in state_dict instead of param ID in default PyTorch
-        for id_pg, pg in enumerate(state_dict["param_groups"]):
-            pg["params"] = [
-                self.param_groups[id_pg]["params"][param_id]
-                for param_id in pg["params"]
-            ]
-        return state_dict
-
-    def load_state_dict(self, state_dict: dict[str, Any]) -> None:
-        self.penalty = state_dict["state"]["penalty"]
-        # self.dual_range = state_dict["state"]["dual_range"]
-        params = state_dict["param_groups"]
-        self.param_groups = []
-        for param in params:
-            self.param_groups.append(param)
-
-
-def _process_constraint_group_ialm(
-    group: dict[str, Any],
-    offset: int,
-    constraints: Tensor,
-    update_duals: bool = False,
-) -> Tuple[Tensor, Tensor, Tensor]:
-    """
-    Process a single constraint group: extract parameters and optionally update duals.
-
-    :param group: The constraint group dictionary
-    :param offset: Start index of this group's slice within the full constraints tensor
-    :param constraints: Full constraints tensor
-    :param update_duals: Whether to update dual variables
-    :return: Tuple of (duals, beta, group_constraints)
-    """
-    duals = group["params"][0]
-    n = len(duals)
-    beta = group.get("beta")
-    gamma = group.get("gamma")
-    momentum = group.get("momentum", 0.0)
-    dampening = group.get("dampening", 0.0)
-    momentum_buffer = group.get("momentum_buffer")
-    dual_lb = group.get("lower_bound")
-    dual_ub = group.get("upper_bound")
-
-    group_constraints = constraints[offset : offset + n] if constraints.ndim > 0 else constraints.unsqueeze(0)
-
-    with torch.no_grad():
-        if update_duals:
-            if momentum > 0:
-                _update_c_buffers(group_constraints, momentum, dampening, momentum_buffer)
-            _update_duals(duals, beta, gamma, momentum_buffer if momentum > 0 else group_constraints)
-            clamp_(duals, min=dual_lb, max=dual_ub)
-
-    return duals, beta, group_constraints
-
-
-def _init_constraint_group(
-    m: int = None,
-    beta: float = None,
-    sigma: float = None,
-    gamma: float = None,
-    momentum: float = None,
-    dampening: float = None,
-    init_duals: float | Tensor = None,
-    dual_range: Tuple[float, float] = None,
-    is_ineq: bool = None,
-    device=None,
-):
-    ## checks ##
-    if init_duals is None and m is None:
-        raise ValueError("At least one of`m`,`init_duals` must be set")
-
-    if momentum is not None and (momentum < 0 or momentum > 1):
-        raise ValueError(f"`momentum`must be within [0,1]; got {momentum}")
-
-    m = m if m is not None else len(init_duals)
-
-    if init_duals is None:  # initialize duals if not set or set to scalar
-        init_duals = torch.zeros(m, requires_grad=False, device=device)
-    elif isinstance(init_duals, float):
-        init_duals = torch.zeros(m, requires_grad=False, device=device) + init_duals
-
-    duals = Parameter(init_duals, requires_grad=False)
-
-    if dual_range is None and not is_ineq:
-        dual_range = (None, None)
-    elif dual_range is None and is_ineq:
-        dual_range = (0, None)
-
-    settings_dict = {
-        "beta": Parameter(torch.tensor(beta), requires_grad=False),
-        "sigma": Parameter(torch.tensor(sigma), requires_grad=False),
-        "gamma": Parameter(torch.tensor(gamma), requires_grad=False),
-        "momentum": momentum,
-        "dampening": dampening,
-        "momentum_buffer": torch.zeros_like(
-            init_duals, requires_grad=False, device=device
-        ),
-        "lower_bound": max(dual_range[0], 0) if is_ineq else dual_range[0],
-        "upper_bound": dual_range[1],
-        "is_ineq": is_ineq
-    }
-    settings_dict = {k: v for k, v in settings_dict.items() if v is not None}
-
-    param_group = ([duals], settings_dict)
-    return param_group
-
-def _update_c_buffers(
-    constraints: Tensor,
-    momentum: float,
-    dampening: float,
-    buffer: Tensor,
-):
-    if momentum == 0:
-        buffer = constraints
-    else:
-        buffer.mul_(momentum).add_(constraints, alpha=1 - dampening)
+    def _post_update(self, group: dict[str, Any], c: Tensor) -> None:
+        # Advance after the dual step (which uses rho_k) and before the surrogate
+        # is built, so the surrogate pairs lambda_{k+1} with rho_{k+1}.
+        group["penalty"].mul_(group["sigma"])
 
 
 def _update_duals(
     duals: Tensor,
-    beta: float,
-    gamma: float,
+    penalty: Tensor,
+    gamma: Tensor,
     buffer: Tensor,
 ) -> None:
 
-    update_mult = torch.min(beta, gamma / torch.linalg.norm(buffer))
-    duals.add_(buffer, alpha=update_mult)
+    update_mult = torch.min(penalty, gamma / torch.linalg.norm(buffer))
+    # tensor multiply, not alpha=: alpha would sync a GPU scalar to the host every step
+    duals.add_(buffer * update_mult)
 
 
 iALM.__doc__ = (
-
-        # \textbf{input}: \gamma \text{ (lr) }, \pmb{\lambda}_t \text{ (dual variables, created by method) }, \\
-        # \mathbf{c}(\theta) \text{ (constraints) }, f(\theta) \text{ (objective) }, \rho \text{ (penalty coefficient) } \\
     r"""
-    A Dual Optimizer that works on the dual maximization tasks according to the Augmented Lagrangian rule, with adaptive stepsize based on https://doi.org/10.1007/s10589-023-00521-z, Algorithm 1. Creates and updates dual variables.
-    
+    Dual optimizer for the stochastic inexact augmented Lagrangian method (Stoc-iALM),
+    with the adaptive dual step size of Li et al. (2022),
+    https://arxiv.org/abs/2212.09513. Creates and updates dual variables.
+
     .. math::
 
-        \pmb{\lambda}_{t+1} & \leftarrow \pmb{\lambda}_t + \min\left\{ \beta_k, \frac{\gamma_k}{\|\mathbf{c}_t(\theta_t)\|} \right\} \mathbf{c}_t(\theta_{t})
+        y_{k+1} & \leftarrow y_k + \min\left\{ \beta_k, \frac{\gamma}{\|\bar g(x_k)\|} \right\} \bar g(x_k)
 
-        \mathcal{L}_{t+1} & \leftarrow f_t(\theta_{t}) + \pmb{\lambda}_{t+1}^T \mathbf{c}_t(\theta_{t}) + \frac{\rho}{2} \| \mathbf{c}_t(\theta_{t}) \|^2_2
+        \beta_{k+1} & \leftarrow \sigma \beta_k
+
+        \bar{\mathcal{L}}_{k+1} & \leftarrow \bar f(x_k) + y_{k+1}^\top \bar g(x_k) + \frac{\beta_{k+1}}{2} \| \bar g(x_k) \|^2_2
+
+    Each group's penalty :math:`\beta` is multiplied by its :math:`\sigma` right after
+    its dual step and before the surrogate is built, giving the geometric penalty
+    schedule of the inexact ALM with the multiplier and penalty paired as in the
+    reference.
+
+    For constraint groups registered with ``is_ineq=True`` the slack reformulation
+    :math:`\bar g(x) + s = 0,\ s \ge 0` of the paper is used with the slack minimised
+    out in closed form, i.e. :math:`\bar g` is replaced by
+    :math:`\tilde g = \max(\bar g, -y/\beta)` in both the dual step (with
+    :math:`y_k, \beta_k`) and the surrogate (with :math:`y_{k+1}, \beta_{k+1}`). The
+    surrogate term becomes the HPR form
+    :math:`\frac{1}{2\beta}(\|[y + \beta \bar g]_+\|^2_2 - \|y\|^2_2)`, and since the
+    step size never exceeds :math:`\beta_k` the duals stay non-negative without
+    projection (absent momentum; they are clamped regardless). With stochastic
+    constraints :math:`\tilde g` is a nonlinear function of the estimate, which biases
+    the duals upward (Jensen). Note that :math:`\beta` is simultaneously the quadratic
+    coefficient and the cap on the dual step size, so unlike :class:`~.alm.ALM` this
+    method cannot be reduced to a pure Lagrangian by setting its penalty to zero.
 
     :param m: Number of constraints (determines the number of dual variables to create)
     :type m: int
-    :param beta: Dual variable update rate.
-    :type beta: float
-    :param sigma: Multiplier for increasing`beta`.
+    :param sigma: Multiplier for increasing `penalty`.
     :type sigma: float
-    :param gamma: Penalty update parameter.
+    :param gamma: Numerator of the step-size cap :math:`\gamma / \|\bar g(x_k)\|`, the norm taken over the group's constraint vector.
     :type gamma: float
     :param init_duals: Initial values for the new dual variables. Defaults to 0 for all.
     :type init_duals: float | Tensor
-    :param penalty: Augmented Lagrangian penalty parameter. Defaults to`1.`
+    :param penalty: Initial penalty :math:`\beta_0`: the coefficient of the quadratic penalty term and a cap on the dual step size. Multiplied by ``sigma`` after every dual update.
     :type penalty: float
-    :param dual_range: Safeguarding range for dual variables; they will be`clamp`-ed to this range.
+    :param dual_range: Safeguarding range for dual variables; they will be ``clamp``-ed to this range. Defaults to ``(-100, 100)``.
     :type dual_range: Tuple[float, float]
-    :param momentum: Momentum/Smoothing factor for dual variables. Equivalent to SGD momentum. Set to `0` to disable.
+    :param momentum: Momentum/smoothing factor for dual variables, in :math:`[0, 1]`. With the default ``dampening`` this is an EMA of the dual ascent direction. Set to `0` to disable.
     :type momentum: float
-    :param dampening: Dampening for momentum. Equivalent to SGD dampening. Set to `0` to disable.
+    :param dampening: Dampening for momentum. Equivalent to SGD dampening. Set to `0` to disable. Defaults to `momentum` (EMA) when unset and momentum > 0.
     :type dampening: float
-    :param is_ineq: Whether to treat the constraints as equality or inequality. If`True`, dual variables will be decreased on strict satisfaction and lower-bounded by `max(dual_range[0], 0)`.
+    :param is_ineq: Whether to treat the constraints as equality or inequality. If ``True``, dual variables will be decreased on strict satisfaction and lower-bounded by `max(dual_range[0], 0)`.
     :type is_ineq: bool
-    :param ctol: Constraint tolerance; allows tiny violations of constraints to account for noise.
-    :type ctol: float
+    :param device: Device for the dual variables. Defaults to that of ``init_duals`` if it is a tensor, else torch's default.
+    :type device: torch.device, optional
+    :param process_group: Distributed process group for DDP. When set, constraint values are averaged across all workers via ``dist.all_reduce`` before each dual update, keeping dual variables consistent across replicas. Defaults to ``None`` (no synchronization).
+    :type process_group: dist.ProcessGroup, optional
+    :param name: Name of the first constraint group, used when passing constraints as a mapping. Defaults to `group0`.
+    :type name: str, optional
+
+    .. note::
+        Constraint values may be passed to :meth:`forward` / :meth:`update` /
+        :meth:`update_forward` as a flat tensor, as one tensor per constraint
+        group, or as a mapping from group name to tensor. See
+        :class:`~humancompatible.train.dual_optim.base.DualOptimizer`.
     """
 )

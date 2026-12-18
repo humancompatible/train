@@ -1,1 +1,2 @@
 from .balanced_batch_sampler import BalancedBatchSampler
+from .proportional_batch_sampler import ProportionalBatchSampler

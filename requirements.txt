@@ -5,4 +5,5 @@ folktables
 numpy
 torchvision
 fairml-datasets
-scikit-learn
+qpsolvers[osqp]
+scipy
