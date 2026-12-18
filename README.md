@@ -4,7 +4,7 @@
 
 **Constrained training of neural networks in PyTorch.** humancompatible-train provides
 stochastic Lagrangian and SQP methods that add fairness, safety or physical constraints
-to an existing training loop with a one-line change.
+to an existing training loop with a few lines of code. 
 
 **[Documentation](https://humancompatible-train.readthedocs.io/en/latest/)** ·
 [Tutorials](https://humancompatible-train.readthedocs.io/en/latest/tutorials/index.html) ·
