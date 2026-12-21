@@ -20,6 +20,7 @@ class iALM(DualOptimizer):
         init_duals: float | Tensor = None,
         penalty: float = 1.0,
         *,
+        max_penalty: Optional[float] = None,
         dual_range: Tuple[float, float] = (-100.0, 100.0),
         momentum: float = 0.0,
         dampening: Optional[float] = None,
@@ -40,6 +41,7 @@ class iALM(DualOptimizer):
             dual_range,
             is_ineq,
             device,
+            max_penalty=max_penalty,
         )
         if name is not None:
             settings["name"] = name
@@ -69,9 +71,14 @@ class iALM(DualOptimizer):
         dual_range: Tuple[float, float] = None,
         is_ineq: bool = None,
         device=None,
+        max_penalty: float = None,
     ):
         if momentum is not None and (momentum < 0 or momentum > 1):
             raise ValueError(f"`momentum`must be within [0,1]; got {momentum}")
+        if max_penalty is not None and max_penalty < penalty:
+            raise ValueError(
+                f"max_penalty ({max_penalty}) must be at least the initial penalty ({penalty})"
+            )
 
         # Default dampening to momentum (EMA) when unset and momentum > 0; else 0.
         if dampening is None:
@@ -85,6 +92,8 @@ class iALM(DualOptimizer):
                 "penalty": Parameter(torch.tensor(penalty), requires_grad=False),
                 "sigma": Parameter(torch.tensor(sigma), requires_grad=False),
                 "gamma": Parameter(torch.tensor(gamma), requires_grad=False),
+                # a float, so later groups inherit it via _scalar_defaults
+                "max_penalty": max_penalty,
                 "momentum": momentum,
                 "dampening": dampening,
                 "momentum_buffer": torch.zeros_like(
@@ -107,6 +116,7 @@ class iALM(DualOptimizer):
         is_ineq: bool = None,
         device=None,
         *,
+        max_penalty: float = None,
         name: str = None,
     ) -> None:
         """
@@ -122,6 +132,8 @@ class iALM(DualOptimizer):
         :type init_duals: Tensor
         :param penalty: Initial penalty :math:`\\beta_0`: the coefficient of the quadratic penalty term and a cap on the dual step size. Multiplied by ``sigma`` after every dual update.
         :type penalty: float
+        :param max_penalty: Upper bound on the penalty, applied after each ``sigma`` step.
+        :type max_penalty: float
         :param momentum: Momentum for dual variable updates
         :type momentum: float
         :param dampening: Dampening for momentum. If unset while ``momentum`` is given, defaults to ``momentum`` (EMA).
@@ -143,6 +155,7 @@ class iALM(DualOptimizer):
         penalty = d["penalty"] if penalty is None else penalty
         sigma = d["sigma"] if sigma is None else sigma
         gamma = d["gamma"] if gamma is None else gamma
+        max_penalty = d.get("max_penalty") if max_penalty is None else max_penalty
         # Resolved together: _make_group defaults dampening to momentum, which
         # must be the inherited momentum, not None.
         if momentum is None:
@@ -167,6 +180,7 @@ class iALM(DualOptimizer):
             dual_range,
             is_ineq,
             device,
+            max_penalty=max_penalty,
         )
         if name is not None:
             settings["name"] = name
@@ -201,6 +215,10 @@ class iALM(DualOptimizer):
         # Advance after the dual step (which uses rho_k) and before the surrogate
         # is built, so the surrogate pairs lambda_{k+1} with rho_{k+1}.
         group["penalty"].mul_(group["sigma"])
+        # Without the inner loop of the reference, sigma acts per minibatch, so
+        # sigma > 1 overflows on long runs unless capped.
+        if group.get("max_penalty") is not None:
+            group["penalty"].clamp_(max=group["max_penalty"])
 
 
 def _update_duals(
@@ -225,14 +243,17 @@ iALM.__doc__ = (
 
         y_{k+1} & \leftarrow y_k + \min\left\{ \beta_k, \frac{\gamma}{\|\bar g(x_k)\|} \right\} \bar g(x_k)
 
-        \beta_{k+1} & \leftarrow \sigma \beta_k
+        \beta_{k+1} & \leftarrow \min\{ \sigma \beta_k, \beta_{\max} \}
 
         \bar{\mathcal{L}}_{k+1} & \leftarrow \bar f(x_k) + y_{k+1}^\top \bar g(x_k) + \frac{\beta_{k+1}}{2} \| \bar g(x_k) \|^2_2
 
     Each group's penalty :math:`\beta` is multiplied by its :math:`\sigma` right after
     its dual step and before the surrogate is built, giving the geometric penalty
     schedule of the inexact ALM with the multiplier and penalty paired as in the
-    reference.
+    reference. Unlike the reference, which grows :math:`\beta` once per outer
+    iteration, this happens on every dual step, i.e. every minibatch, so with
+    :math:`\sigma > 1` set ``max_penalty`` (:math:`\beta_{\max}`, default
+    :math:`\infty`) or keep :math:`\sigma` very close to 1.
 
     For constraint groups registered with ``is_ineq=True`` the slack reformulation
     :math:`\bar g(x) + s = 0,\ s \ge 0` of the paper is used with the slack minimised
@@ -258,6 +279,8 @@ iALM.__doc__ = (
     :type init_duals: float | Tensor
     :param penalty: Initial penalty :math:`\beta_0`: the coefficient of the quadratic penalty term and a cap on the dual step size. Multiplied by ``sigma`` after every dual update.
     :type penalty: float
+    :param max_penalty: Upper bound :math:`\beta_{\max}` on the penalty, applied after each ``sigma`` step. Must be at least ``penalty``. Defaults to ``None`` (no bound).
+    :type max_penalty: float, optional
     :param dual_range: Safeguarding range for dual variables; they will be ``clamp``-ed to this range. Defaults to ``(-100, 100)``.
     :type dual_range: Tuple[float, float]
     :param momentum: Momentum/smoothing factor for dual variables, in :math:`[0, 1]`. With the default ``dampening`` this is an EMA of the dual ascent direction. Set to `0` to disable.
