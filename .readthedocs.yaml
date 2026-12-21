@@ -27,5 +27,6 @@ python:
      path: .
      extra_requirements:
        - examples
+       - certify
         
 

@@ -71,7 +71,7 @@ Neither is trusted.  The report reads, for the example in `examples/certify_trai
 
     checked lower bound  0.15757177
     checked upper bound  0.15767076   (gap 9.90e-05)
-    point supplied       feasible; g in [0.22546060, 0.22546060]; between 6.78e-02 and 6.79e-02 above the global minimum
+    point supplied       feasible; objective in [0.22546060, 0.22546060]; between 6.78e-02 and 6.79e-02 above the global minimum
     certificate          2672 leaves (683 infeasible); search 0.72 s, check 0.25 s
 
 that is, training stopped at a feasible point which is not a global minimiser.  A point is called
@@ -150,7 +150,7 @@ The first needs the helper `ibex_pieces`, compiled from `ibex_pieces.cpp` in thi
 The executables are found on the path, or through the environment variables `IBEXOPT` and
 `IBEX_PIECES`.
 
-The notebook `examples/certify_training.ipynb` shows the two calls to `certify`, with the output
+The notebook `docs/source/tutorials/certify_training.ipynb` shows the two calls to `certify`, with the output
 of a global solver and with a trained model.  The notebook `examples/certify_global_solvers.ipynb`
 records a comparison of the search with IbexOpt and MAiNGO, and the second checks of certificates
 by the two.

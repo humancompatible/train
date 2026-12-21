@@ -55,6 +55,9 @@ benchmark = ["fairret", "matplotlib", "pandas", "folktables", "pot", "hydra-core
 # hydra-optuna-sweeper is deliberately absent: its 1.2.0 release requires optuna<3.0.0.
 paper = ["hydra-core", "omegaconf", "hydra-submitit-launcher"]
 fairness = ["fairret"]
+# humancompatible.train.certify: SciPy for the local optimisation of the search (also a core
+# dependency), python-flint for rigorous enclosures of GELU and the sine, SymPy for certify.universal.
+certify = ["scipy", "python-flint", "sympy"]
 # Cross-validation against another library (paper/e0/e_cooper.py,
 # tests/test_cooper_parity.py). Pinned to a floor because E0e's claims are about
 # specific update orderings in Cooper's optimizer classes.

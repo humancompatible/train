@@ -62,6 +62,13 @@ Guides to the theory and the main APIs, and complete examples you can run.
 
       Implement your own primal-dual method by subclassing ``DualOptimizer``.
 
+   .. grid-item-card:: :octicon:`shield-check;1.5em` Certificates of global optimality
+      :link: certify_training
+      :link-type: doc
+
+      Bound the global minimum of a small training problem, with a certificate that
+      anyone can check.
+
 .. toctree::
    :hidden:
    :maxdepth: 1
@@ -75,3 +82,4 @@ Guides to the theory and the main APIs, and complete examples you can run.
    Data-Parallel Training <ddp>
    Gradient Accumulation <grad_accumulation>
    Custom Dual Optimizers <custom_algorithms>
+   Certificates of Global Optimality <certify_training>
