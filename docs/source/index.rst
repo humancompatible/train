@@ -197,6 +197,16 @@ Start from one of the tutorials.
 
          Tutorial :octicon:`arrow-right`
 
+   .. grid-item-card:: Gradient accumulation
+      :link: tutorials/grad_accumulation
+      :link-type: doc
+
+      Emulate a large batch with micro-batches, multipliers included.
+
+      .. card-footer::
+
+         Tutorial :octicon:`arrow-right`
+
    .. grid-item-card:: Your own dual optimizer
       :link: tutorials/custom_algorithms
       :link-type: doc
