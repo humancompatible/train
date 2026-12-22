@@ -50,8 +50,8 @@ class GhostConfig:
     ``None``, its default is substituted and a warning is printed to stdout.
     """
 
-    #: MLMC geometric level parameter α ∈ (0, 1). Must be None unless
-    #: ``monte_carlo_sampling``, where None means 0.9.
+    #: MLMC geometric level parameter α ∈ (0.5, 0.75). Must be None unless
+    #: ``monte_carlo_sampling``, where None means 0.5.
     alpha: float | None = None
     #: Level-0 sample count m0: with MLMC, the base term uses m0 fresh samples
     #: and level N compares a fine batch of m0·2^(N+1) samples with its two
@@ -95,7 +95,7 @@ class GhostConfig:
         if self.alpha is not None and not (0.0 < self.alpha < 1.0):
             raise ValueError(f"alpha must be in (0, 1) if monte_carlo_sampling is True, got {self.alpha}")
         if self.alpha is None and self.monte_carlo_sampling is True:
-            self.alpha = 0.9
+            self.alpha = 0.5
 
 
         if self.beta is not None and self.solve_relaxed is True:
