@@ -48,17 +48,25 @@ from torch import Tensor
 __all__ = ["demographic_parity", "equal_opportunity", "fpr_parity", "loss_parity"]
 
 
-def _group_means(x: Tensor, w: Tensor, sens: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+def _group_means(
+    x: Tensor, w: Tensor, sens: Tensor, group_weights: Tensor | None = None
+) -> tuple[Tensor, Tensor, Tensor]:
     """Weighted means ``sum(w * x) / sum(w)`` per group, over the batch, and group presence.
 
     ``x`` is the predictions for rate constraints, loss for loss constraints.
     ``w = torch.ones_like(x)`` for positive rate, ``label`` for TPR, 1-``label`` for FPR.
-    
+    ``group_weights`` (shape ``(K,)``) reweights the groups in the batch-wide mean only: a
+    per-group constant cancels in each group's own mean.
+
     If a group is absent from the batch, returns all zeros for that group.
     """
     num = (w * x) @ sens
     den = w @ sens
-    return num / den.clamp(min=1), num.sum() / den.sum().clamp(min=1), den > 0
+    g = 1 if group_weights is None else group_weights.to(den)
+    ref_den = (g * den).sum()
+    # a weighted count can be in (0, 1), so guard only the empty case (num is 0 then too)
+    ref = (g * num).sum() / torch.where(ref_den > 0, ref_den, 1)
+    return num / den.clamp(min=1), ref, den > 0
 
 
 def _gaps(
@@ -111,7 +119,8 @@ def _gaps(
 
 
 def demographic_parity(
-    pred: Tensor, sens: Tensor, bound: float = 0, mode: str = "pairwise", absolute: bool = False, ratio: bool = False
+    pred: Tensor, sens: Tensor, bound: float = 0, mode: str = "pairwise", absolute: bool = False, ratio: bool = False,
+    group_weights: Tensor | None = None,
 ) -> Tensor:
     r"""Demographic-parity gaps in the positive rate :math:`\bar\psi_q` of each group :math:`q`:
     the mean of ``pred`` over the group, a soft version of :math:`P(\hat Y = 1 \mid q)`.
@@ -128,11 +137,14 @@ def demographic_parity(
         :math:`q < q'` (pairwise), or the two-sided :math:`|\bar\psi - \bar\psi_q|` (overall).
     :param ratio: Overall mode only: return the relative gap :math:`1 - \bar\psi_q / \bar\psi` instead
         (:math:`|1 - \bar\psi_q / \bar\psi|` with ``absolute``).
+    :param group_weights: Per-group weights, shape ``(K,)``, applied to the batch-wide statistic
+        :math:`\bar\psi` (overall mode only). Pass a batch sampler's ``group_weights`` so that
+        :math:`\bar\psi` estimates the population value despite the sampler's group composition.
     :return: ``K(K-1)`` values (pairwise), ``K(K-1)/2`` (pairwise,
         ``absolute``), or ``K`` (overall), minus ``bound``. Those involving a group absent from the batch are 0.
     """
     pred = pred.reshape(-1)
-    stat, ref, present = _group_means(pred, torch.ones_like(pred), sens)
+    stat, ref, present = _group_means(pred, torch.ones_like(pred), sens, group_weights)
     return _gaps(stat, present, bound, mode, absolute, ref, ratio)
 
 
@@ -144,6 +156,7 @@ def equal_opportunity(
     mode: str = "pairwise",
     absolute: bool = False,
     ratio: bool = False,
+    group_weights: Tensor | None = None,
 ) -> Tensor:
     r"""Gaps in the true-positive rate :math:`\bar\psi_q` of each group :math:`q`: the mean of
     ``pred`` over the group's samples with ``label == 1``, a soft version of
@@ -162,12 +175,15 @@ def equal_opportunity(
         :math:`q < q'` (pairwise), or the two-sided :math:`|\bar\psi - \bar\psi_q|` (overall).
     :param ratio: Overall mode only: return the relative gap :math:`1 - \bar\psi_q / \bar\psi` instead
         (:math:`|1 - \bar\psi_q / \bar\psi|` with ``absolute``).
+    :param group_weights: Per-group weights, shape ``(K,)``, applied to the batch-wide statistic
+        :math:`\bar\psi` (overall mode only). Pass a batch sampler's ``group_weights`` so that
+        :math:`\bar\psi` estimates the population value despite the sampler's group composition.
     :return: TPR gaps: ``K(K-1)`` values (pairwise), ``K(K-1)/2`` (pairwise,
         ``absolute``), or ``K`` (overall), minus ``bound``. Those involving a group with no
         samples of the relevant label in the batch are 0.
     """
     pred, label = pred.reshape(-1), label.reshape(-1).to(pred.dtype)
-    stat, ref, present = _group_means(pred, label, sens)
+    stat, ref, present = _group_means(pred, label, sens, group_weights)
     return _gaps(stat, present, bound, mode, absolute, ref, ratio)
 
 
@@ -179,6 +195,7 @@ def fpr_parity(
     mode: str = "pairwise",
     absolute: bool = False,
     ratio: bool = False,
+    group_weights: Tensor | None = None,
 ) -> Tensor:
     r"""Gaps in the false-positive rate :math:`\bar\psi_q` of each group :math:`q`: the mean of
     ``pred`` over the group's samples with ``label == 0``, a soft version of
@@ -199,16 +216,20 @@ def fpr_parity(
         :math:`q < q'` (pairwise), or the two-sided :math:`|\bar\psi_q - \bar\psi|` (overall).
     :param ratio: Overall mode only: return the relative gap :math:`\bar\psi_q / \bar\psi - 1` instead
         (:math:`|\bar\psi_q / \bar\psi - 1|` with ``absolute``).
+    :param group_weights: Per-group weights, shape ``(K,)``, applied to the batch-wide statistic
+        :math:`\bar\psi` (overall mode only). Pass a batch sampler's ``group_weights`` so that
+        :math:`\bar\psi` estimates the population value despite the sampler's group composition.
     :return: FPR gaps: ``K(K-1)`` values (pairwise), ``K(K-1)/2`` (pairwise,
         ``absolute``), or ``K`` (overall), minus ``bound``. Those involving a group with no
         samples of the relevant label in the batch are 0.
     """
     pred, label = pred.reshape(-1), label.reshape(-1).to(pred.dtype)
-    stat, ref, present = _group_means(pred, 1 - label, sens)
+    stat, ref, present = _group_means(pred, 1 - label, sens, group_weights)
     return _gaps(stat, present, bound, mode, absolute, ref, ratio, lower_is_better=True)
 
 def loss_parity(
-    loss: Tensor, sens: Tensor, bound: float = 0, mode: str = "pairwise", absolute: bool = False, ratio: bool = False
+    loss: Tensor, sens: Tensor, bound: float = 0, mode: str = "pairwise", absolute: bool = False, ratio: bool = False,
+    group_weights: Tensor | None = None,
 ) -> Tensor:
     r"""Gaps in the mean loss :math:`\bar\psi_q` of each group :math:`q`.
 
@@ -224,9 +245,12 @@ def loss_parity(
         :math:`q < q'` (pairwise), or the two-sided :math:`|\bar\psi_q - \bar\psi|` (overall).
     :param ratio: Overall mode only: return the relative gap :math:`\bar\psi_q / \bar\psi - 1`
         instead (:math:`|\bar\psi_q / \bar\psi - 1|` with ``absolute``).
+    :param group_weights: Per-group weights, shape ``(K,)``, applied to the batch-wide statistic
+        :math:`\bar\psi` (overall mode only). Pass a batch sampler's ``group_weights`` so that
+        :math:`\bar\psi` estimates the population value despite the sampler's group composition.
     :return: ``K(K-1)`` values (pairwise), ``K(K-1)/2`` (pairwise, ``absolute``), or ``K``
         (overall), minus ``bound``. Those involving a group absent from the batch are 0.
     """
     loss = loss.reshape(-1)
-    stat, ref, present = _group_means(loss, torch.ones_like(loss), sens)
+    stat, ref, present = _group_means(loss, torch.ones_like(loss), sens, group_weights)
     return _gaps(stat, present, bound, mode, absolute, ref, ratio, lower_is_better=True)

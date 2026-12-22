@@ -4,7 +4,7 @@
 
 **Constrained training of neural networks in PyTorch.** humancompatible-train provides
 stochastic Lagrangian and SQP methods that add fairness, safety or physical constraints
-to an existing training loop with a one-line change.
+to an existing training loop with a few lines of code. 
 
 **[Documentation](https://humancompatible-train.readthedocs.io/en/latest/)** ·
 [Tutorials](https://humancompatible-train.readthedocs.io/en/latest/tutorials/index.html) ·
@@ -58,6 +58,10 @@ a standard PyTorch optimizer.
 The package also includes pre-implemented fairness constraints (demographic parity,
 equal opportunity, false-positive-rate parity, loss parity) and group-aware batch samplers.
 To add your own method, [subclass `DualOptimizer`](https://humancompatible-train.readthedocs.io/en/latest/tutorials/custom_algorithms.html).
+
+For small problems, the subpackage `certify` computes checked bounds on the global minimum, which show how far
+a trained model is from it, together with a certificate that anyone can check; see the
+[tutorial](https://humancompatible-train.readthedocs.io/en/latest/tutorials/certify_training.html).
 
 ## Examples
 

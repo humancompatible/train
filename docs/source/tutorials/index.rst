@@ -50,11 +50,24 @@ Guides to the theory and the main APIs, and complete examples you can run.
 
       Train with ``DistributedDataParallel`` while every rank keeps identical multipliers.
 
+   .. grid-item-card:: :octicon:`stack;1.5em` Gradient accumulation
+      :link: grad_accumulation
+      :link-type: doc
+
+      Emulate a large batch by accumulating over micro-batches, multipliers included.
+
    .. grid-item-card:: :octicon:`tools;1.5em` Custom dual optimizers
       :link: custom_algorithms
       :link-type: doc
 
       Implement your own primal-dual method by subclassing ``DualOptimizer``.
+
+   .. grid-item-card:: :octicon:`shield-check;1.5em` Certificates of global optimality
+      :link: certify_training
+      :link-type: doc
+
+      Bound the global minimum of a small training problem, with a certificate that
+      anyone can check.
 
 .. toctree::
    :hidden:
@@ -67,4 +80,6 @@ Guides to the theory and the main APIs, and complete examples you can run.
    Physics-Informed Networks <learn_PDE>
    DAG Structure Learning <learn_DAG>
    Data-Parallel Training <ddp>
+   Gradient Accumulation <grad_accumulation>
    Custom Dual Optimizers <custom_algorithms>
+   Certificates of Global Optimality <certify_training>

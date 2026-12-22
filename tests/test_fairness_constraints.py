@@ -37,6 +37,19 @@ class TestRateConstraints(unittest.TestCase):
         with self.assertRaises(ValueError):
             demographic_parity(PRED, SENS, ratio=True)
 
+    def test_group_weights(self):
+        # only the batch-wide rate changes: (1.5 * 1.6 + 0.5 * 0.6) / (1.5 * 2 + 0.5 * 2) = 0.675
+        gw = torch.tensor([1.5, 0.5, 1.0])
+        c = demographic_parity(PRED, SENS, mode="overall", group_weights=gw)
+        torch.testing.assert_close(c, torch.tensor([-0.125, 0.375, 0]))
+        torch.testing.assert_close(demographic_parity(PRED, SENS, group_weights=gw), demographic_parity(PRED, SENS))
+        # weighted label-1 count 0.3 + 0.3 < 1 must not be clamped to 1: equal weights keep the TPR at 0.55
+        gw = torch.tensor([0.3, 0.3, 1.0])
+        torch.testing.assert_close(
+            equal_opportunity(PRED, SENS, LABEL, mode="overall", group_weights=gw),
+            equal_opportunity(PRED, SENS, LABEL, mode="overall"),
+        )
+
     def test_equal_opportinuty_pairwise(self):
         c = equal_opportunity(PRED, SENS, LABEL)
         self.assertEqual(c.numel(), 2 * 3)

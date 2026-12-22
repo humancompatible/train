@@ -47,6 +47,16 @@ class TestiALM(unittest.TestCase):
             torch.testing.assert_close(alm.param_groups[0]["penalty"], torch.tensor(rho))
             torch.testing.assert_close(out, torch.tensor(lag))
 
+    def test_max_penalty_caps_growth_and_is_inherited(self):
+        alm = iALM(m=1, penalty=1.0, sigma=2.0, max_penalty=3.0)
+        alm.add_constraint_group(m=1)
+        for rho in [2.0, 3.0, 3.0]:
+            alm.update(torch.tensor([1.0, 1.0]))
+            for group in alm.param_groups:
+                torch.testing.assert_close(group["penalty"], torch.tensor(rho))
+        with self.assertRaises(ValueError):
+            iALM(m=1, penalty=5.0, max_penalty=3.0)
+
     def test_forward_does_not_corrupt_momentum_buffer(self):
         # Calling forward() then update() must give the same duals as update() alone.
         c = torch.tensor([1.0, 2.0, 3.0])

@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -179,6 +180,21 @@ class TestCertify(unittest.TestCase):
             cert = Certificate.load(path)
         self.assertEqual(check(cert)["beta"], self.report.lower)
         self.assertEqual(upper_bound(cert.problem(), cert.theta), self.report.upper)
+
+    def test_file_records_its_format_and_the_kind_of_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "certificate.npz")
+            self.report.certificate.save(path)
+            with np.load(path, allow_pickle=False) as z:
+                fields = {name: z[name] for name in z.files}
+            spec = json.loads(str(fields["spec"]))
+            self.assertEqual(int(fields["format"]), 1)
+            self.assertEqual(spec["kind"], "shallow")
+            for changes in (dict(format=2), dict(format=None), dict(spec=json.dumps({**spec, "kind": "deep"}))):
+                altered = {name: value for name, value in {**fields, **changes}.items() if value is not None}
+                np.savez_compressed(path, **altered)
+                with self.assertRaises(CertificateError, msg=str(list(changes))):
+                    Certificate.load(path)
 
     def _copy(self):
         c = self.report.certificate

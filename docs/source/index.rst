@@ -197,11 +197,31 @@ Start from one of the tutorials.
 
          Tutorial :octicon:`arrow-right`
 
+   .. grid-item-card:: Gradient accumulation
+      :link: tutorials/grad_accumulation
+      :link-type: doc
+
+      Emulate a large batch with micro-batches, multipliers included.
+
+      .. card-footer::
+
+         Tutorial :octicon:`arrow-right`
+
    .. grid-item-card:: Your own dual optimizer
       :link: tutorials/custom_algorithms
       :link-type: doc
 
       Implement a new primal-dual method by subclassing ``DualOptimizer``.
+
+      .. card-footer::
+
+         Tutorial :octicon:`arrow-right`
+
+   .. grid-item-card:: Certificates of global optimality
+      :link: tutorials/certify_training
+      :link-type: doc
+
+      Bound how far a model trained with ``ALM`` is from the global minimum, with a checkable certificate.
 
       .. card-footer::
 
