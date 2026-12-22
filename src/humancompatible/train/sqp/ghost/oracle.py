@@ -56,11 +56,7 @@ def evaluate_oracle_from_tensors(
     # frozen params get no autograd graph; parameters() order keeps this aligned with _apply_direction
     params = [p for p in model.parameters() if p.requires_grad]
 
-    # objective
-    grad_f = _flat_grad(objective, params, retain_graph=True)
-    n = grad_f.shape[0]
-    
-    # constraint Jacobian from one batched backward
+    # constraint Jacobian from one batched backward; retained so the objective can share the graph
     m = constraints.numel()
     grads = torch.autograd.grad(
         constraints.reshape(-1),
@@ -68,12 +64,17 @@ def evaluate_oracle_from_tensors(
         grad_outputs=torch.eye(m, dtype=constraints.dtype, device=constraints.device),
         is_grads_batched=True,
         allow_unused=True,
+        retain_graph=True,
     )
     cgrad = torch.cat([
         (p.new_zeros(m, p.numel()) if g is None else g.reshape(m, -1))
         for p, g in zip(params, grads)
     ], dim=1)
-    
+
+    # objective last and without retain_graph, so its (typically large) graph is freed here,
+    # not when the caller drops the loss tensor
+    grad_f = _flat_grad(objective, params)
+
     return grad_f, constraints.detach().reshape(-1), cgrad.detach()
 
 
