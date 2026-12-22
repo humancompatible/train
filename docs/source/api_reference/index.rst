@@ -3,7 +3,7 @@ API Reference
 
 The public API of ``humancompatible.train``, generated from the source docstrings.
 
-.. grid:: 1 1 3 3
+.. grid:: 1 2 2 2
    :gutter: 3
 
    .. grid-item-card:: :octicon:`stack;1.5em` Dual optimizers
@@ -36,9 +36,21 @@ The public API of ``humancompatible.train``, generated from the source docstring
 
          ``.fairness``
 
+   .. grid-item-card:: :octicon:`shield-check;1.5em` Certificates
+      :link: certify
+      :link-type: doc
+
+      Bounds on the global minimum of small training problems, with checkable certificates
+      (experimental).
+
+      .. card-footer::
+
+         ``.certify``
+
 .. toctree::
    :hidden:
 
    Dual Optimizers <dual_optimizers>
    SQP Methods <sqp>
    Fairness Utilities <utils>
+   Certificates <certify>

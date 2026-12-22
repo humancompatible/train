@@ -59,6 +59,10 @@ The package also includes pre-implemented fairness constraints (demographic pari
 equal opportunity, false-positive-rate parity, loss parity) and group-aware batch samplers.
 To add your own method, [subclass `DualOptimizer`](https://humancompatible-train.readthedocs.io/en/latest/tutorials/custom_algorithms.html).
 
+For small problems, the subpackage `certify` computes checked bounds on the global minimum, which show how far
+a trained model is from it, together with a certificate that anyone can check; see the
+[tutorial](https://humancompatible-train.readthedocs.io/en/latest/tutorials/certify_training.html).
+
 ## Examples
 
 The [tutorials](https://humancompatible-train.readthedocs.io/en/latest/tutorials/index.html)
