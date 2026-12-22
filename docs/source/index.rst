@@ -217,6 +217,16 @@ Start from one of the tutorials.
 
          Tutorial :octicon:`arrow-right`
 
+   .. grid-item-card:: Certificates of global optimality
+      :link: tutorials/certify_training
+      :link-type: doc
+
+      Bound how far a model trained with ``ALM`` is from the global minimum, with a checkable certificate.
+
+      .. card-footer::
+
+         Tutorial :octicon:`arrow-right`
+
 
 Citing
 ------

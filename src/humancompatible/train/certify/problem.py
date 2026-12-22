@@ -162,8 +162,8 @@ class ShallowProblem:
         """The problem as a dictionary that can be written as JSON; :meth:`from_spec` inverts it."""
         data = dict(Z=self.Z.tolist(), y=self.y.tolist(), P=self.P.tolist(), Q=self.Q.tolist(),
                     lo=self.lo0.tolist(), hi=self.hi0.tolist())
-        return dict(d=self.d, m=self.m, N=self.N, k=self.k, act=self.act_name, eps2=self.eps2, mu=self.mu,
-                    R=self.R, seed=0, data=data)
+        return dict(kind="shallow", d=self.d, m=self.m, N=self.N, k=self.k, act=self.act_name, eps2=self.eps2,
+                    mu=self.mu, R=self.R, seed=0, data=data)
 
     @classmethod
     def from_spec(cls, spec, mode="fast"):
