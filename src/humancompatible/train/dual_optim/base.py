@@ -66,7 +66,7 @@ inside ``_dual_update`` itself. Getting this wrong silently changes an algorithm
 import abc
 import warnings
 import copy
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any, Optional, Tuple
 
 import torch
@@ -239,65 +239,44 @@ class DualOptimizer(Optimizer, abc.ABC):
         """Where groups added later put their tensors: alongside the first group's."""
         return self.param_groups[0]["params"][0].device
 
-    def _gather_constraints(self, constraints) -> Tensor:
-        """Normalize and validate the caller's constraint values.
+    def _gather_constraints(self, constraints) -> list[Tensor]:
+        """Split the caller's constraint values (any form in the class docstring)
+        into one 1-D tensor per group, in registration order. Reshapes and splits
+        are views where possible, so the autograd graph is kept."""
+        sizes, names = self._sizes(), self.names
 
-        Three input forms are accepted:
-
-        * a **flat tensor** with ``m`` entries (any shape, e.g. ``(m, 1)``; it is
-          flattened), whose entries are matched to groups by position in
-          registration order;
-        * a **sequence** of per-group tensors, which additionally catches arity
-          mistakes the flat form cannot see;
-        * a **mapping** from group name to tensor, which removes the coupling
-          between registration order and the order the caller happens to build
-          its constraint values in.
-
-        Every part is flattened with ``reshape(-1)``, a view wherever possible,
-        so the returned tensor keeps the caller's autograd graph.
-        """
-        sizes = self._sizes()
-        total = sum(sizes)
-
-        def _check(parts, labels):
-            for part, size, label in zip(parts, sizes, labels):
-                if part.numel() != size:
-                    raise ValueError(
-                        f"constraint group {label!r} has {size} dual variable(s) "
-                        f"but was given {part.numel()} constraint value(s)"
-                    )
+        if isinstance(constraints, Tensor):
+            # simple tensor
+            flat = constraints.reshape(-1)
+            if flat.numel() != sum(sizes):
+                raise ValueError(
+                    f"expected {sum(sizes)} constraint value(s) for group sizes "
+                    f"{sizes}, got {flat.numel()}"
+                )
+            return list(flat.split(sizes))
 
         if isinstance(constraints, Mapping):
-            names = self.names
-            missing = [n for n in names if n not in constraints]
-            unknown = [k for k in constraints if k not in names]
-            if missing or unknown:
+            # {"group_dense": values, "group_indexed": (values, indices)}
+            if constraints.keys() != set(names):
                 raise ValueError(
-                    "constraint mapping must have exactly one entry per group; "
-                    f"registered groups {names}, missing {missing}, "
-                    f"unknown {unknown}"
+                    f"constraint mapping keys {list(constraints)} do not match "
+                    f"the registered groups {names}"
                 )
             constraints = [constraints[n] for n in names]
 
-        if isinstance(constraints, Sequence) and not isinstance(
-            constraints, (str, bytes)
-        ):
-            if len(constraints) != len(sizes):
-                raise ValueError(
-                    f"expected one constraint tensor per group ({len(sizes)}), "
-                    f"got {len(constraints)}"
-                )
-            parts = [_flat(c) for c in constraints]
-            _check(parts, self.names)
-            return parts[0] if len(parts) == 1 else torch.cat(parts)
-
-        flat = constraints.reshape(-1)
-        if flat.numel() != total:
+        if len(constraints) != len(sizes):
             raise ValueError(
-                f"expected {total} constraint value(s) for group sizes {sizes}, "
-                f"got {flat.numel()}"
+                f"expected one constraint tensor per group ({len(sizes)}), "
+                f"got {len(constraints)}"
             )
-        return flat
+        parts = [_flat(c) for c in constraints]
+        for part, size, name in zip(parts, sizes, names):
+            if part.numel() != size:
+                raise ValueError(
+                    f"constraint group {name!r} has {size} dual variable(s) "
+                    f"but was given {part.numel()} constraint value(s)"
+                )
+        return parts
 
     # ------------------------------------------------------------------ #
     # the shared step
@@ -305,50 +284,30 @@ class DualOptimizer(Optimizer, abc.ABC):
 
     def _walk(self, loss: Optional[Tensor], constraints, *, update: bool):
         """Single pass over the constraint groups: either build the Lagrangian function ('surrogate') or update the duals, or both."""
-        constraints = self._gather_constraints(constraints)
+        parts = self._gather_constraints(constraints)
 
-        # Reduced values drive the dual update so replicas stay consistent; the
-        # local tensor is what enters the surrogate, so autograd still sees
-        # this rank's dependence on the parameters.
+        # DDP: the dual update uses values averaged over replicas, so their duals
+        # stay identical; the surrogate keeps the local values for autograd.
+        parts_for_update = parts
         if update and self.process_group is not None:
             with torch.no_grad():
-                constraints_for_update = constraints.detach().clone()
-                dist.all_reduce(
-                    constraints_for_update,
-                    op=dist.ReduceOp.SUM,
-                    group=self.process_group,
-                )
-                constraints_for_update.div_(dist.get_world_size(self.process_group))
-        else:
-            constraints_for_update = constraints
+                reduced = torch.cat(parts)  # a copy, so the caller's tensors are untouched
+                dist.all_reduce(reduced, op=dist.ReduceOp.SUM, group=self.process_group)
+                reduced.div_(dist.get_world_size(self.process_group))
+                parts_for_update = reduced.split(self._sizes())
 
-        lagrangian = None
-        if loss is not None:
-            # copy: the group terms are added in place and must not modify the caller's loss
-            lagrangian = loss.clone()
+        # copy: group terms are added in place and must not modify the caller's loss
+        lagrangian = None if loss is None else loss.clone()
 
-        offset = 0
-        for group in self.param_groups:
-            n = len(group["params"][0])
-            c_local = constraints[offset : offset + n]
-            c_update = constraints_for_update[offset : offset + n]
-
-            snapshot = self._snapshot(group)
-
+        for group, c, c_update in zip(self.param_groups, parts, parts_for_update):
+            snapshot = self._snapshot(group)  # before the update: PBM needs pre-update values
             if update:
                 with torch.no_grad():
                     self._dual_update(group, c_update)
-                    clamp_(
-                        group["params"][0],
-                        min=group.get("lower_bound"),
-                        max=group.get("upper_bound"),
-                    )
+                    clamp_(group["params"][0], min=group.get("lower_bound"), max=group.get("upper_bound"))
                     self._post_update(group, c_update)
-
             if lagrangian is not None:
-                self._add_constraint_contributions(lagrangian, group, snapshot, c_local)
-
-            offset += n
+                self._add_constraint_contributions(lagrangian, group, snapshot, c)
 
         return lagrangian
 
