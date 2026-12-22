@@ -15,9 +15,7 @@ stored as one ``.npz`` file of NumPy, which carries the problem with it.
 """
 import json
 from dataclasses import dataclass
-
 import numpy as np
-
 from .problem import ShallowProblem
 
 

@@ -74,16 +74,16 @@ class Report:
             pt = self.point
             lo, hi = pt["value"]
             if pt["feasible"]:
-                lines.append(f"point supplied       feasible; g in [{lo:.8f}, {hi:.8f}]; between "
+                lines.append(f"point supplied       feasible; objective in [{lo:.8f}, {hi:.8f}]; between "
                              f"{self.suboptimality_at_least:.2e} and {self.suboptimality:.2e} above the global minimum")
             elif not pt["inside"]:
                 lines.append("point supplied       outside the box of parameters")
             elif pt["infeasible"]:
                 lines.append(f"point supplied       infeasible: a constraint is violated by at least "
-                             f"{pt['violation'][0]:.2e}; g in [{lo:.8f}, {hi:.8f}]")
+                             f"{pt['violation'][0]:.2e}; objective in [{lo:.8f}, {hi:.8f}]")
             else:
                 lines.append(f"point supplied       feasibility not decided (violation at most "
-                             f"{pt['violation'][1]:.2e}); g in [{lo:.8f}, {hi:.8f}]")
+                             f"{pt['violation'][1]:.2e}); objective in [{lo:.8f}, {hi:.8f}]")
         if self.claim is not None:
             lines.append(f"claimed lower bound  {self.claimed_lower_bound:.8f}: {self.claim}")
         lines.append(f"certificate          {self.check.get('leaves', 0)} leaves "
